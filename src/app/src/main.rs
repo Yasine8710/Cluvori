@@ -1,6 +1,7 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod names;
 mod shortcut;
 mod windows;
 
@@ -18,6 +19,7 @@ pub struct AppState {
     pub log: Log,
     /// Shown once in Settings: why the shortcut changed or is shared (spec 4.4).
     pub shortcut_problem: Mutex<Option<String>>,
+    pub names: names::Names,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -42,12 +44,14 @@ fn main() {
             settings: Mutex::new(settings),
             log,
             shortcut_problem: Mutex::new(None),
+            names: names::Names::default(),
         })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             windows::search_hide,
             shortcut::shortcut_status,
-            shortcut::shortcut_set
+            shortcut::shortcut_set,
+            names::names_status
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -57,6 +61,7 @@ fn main() {
             windows::search_window(app.handle())?;
             shortcut::start(app.handle());
             shortcut::apply_saved(app.handle());
+            names::rescan(app.handle());
             // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
             if lock(&app.state::<AppState>().settings).start_with_windows {
                 let _ = autostart::set(true);

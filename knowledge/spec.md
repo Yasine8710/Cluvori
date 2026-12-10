@@ -71,7 +71,8 @@ The AI is used twice, never more: to describe a photo once (look mode), and to t
 ## 6. What Cluvori reads
 
 - **Folders:** Desktop, Documents, Downloads, Pictures, Videos, Music by default. Add or remove folders in Settings.
-- **Skipped always:** hidden and system files, `AppData`, `node_modules`, `.git`, `$Recycle.Bin`, cloud-only placeholders, files over 300 MB for content, folders with over 5,000 files of one kind in one level (render frames, caches). The person can edit the list.
+- **Skipped always:** hidden and system files, `AppData`, `node_modules`, `.git`, `$Recycle.Bin`, links and junctions (no loops), files over 300 MB for content, folders with over 5,000 files of one kind in one level (render frames, caches). The person can edit the list.
+- **Cloud-only files** (OneDrive placeholders) are found by name but never read, so nothing is downloaded.
 - **Text read from:** txt, md, csv, json, html, xml, log, docx, xlsx, pptx, PDF text layer. Up to 5 MB of text per file.
 - **Look described for:** jpg, jpeg, png, heic, webp, gif, bmp, and videos mp4, mov, mkv, avi, wmv (frames only).
 

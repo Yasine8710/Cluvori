@@ -3,4 +3,6 @@
 pub mod autostart;
 pub mod folders;
 pub mod hook;
+pub mod power;
 pub mod process;
+pub mod walk;

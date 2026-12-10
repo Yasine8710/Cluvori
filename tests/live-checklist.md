@@ -14,3 +14,7 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 - [ ] #4 Second monitor with a different scale: bar opens there, right size.
 - [ ] #4 Record and write here: does double Ctrl work with an admin window (Task Manager) in front? In remote desktop?
 - [ ] #4 Set Ctrl+Shift+F in Settings: works; set Alt+Tab: refused with a message.
+
+## M1 Names
+- [ ] #6 First start: log line `walk files=... ms=...` under 2000 ms (owner PC 2026-12-10: 22,329 files, 608-696 ms cold, 197 ms warm).
+- [ ] #6 OneDrive online-only file is found by name and not downloaded.
