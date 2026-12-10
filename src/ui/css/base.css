@@ -1,0 +1,44 @@
+/* Brand from assets/cluvori.gif: sun yellow, owl ink, eye cream. */
+:root {
+  --sun: #fcc000;
+  --sun-soft: #fff1bf;
+  --ink: #16130d;
+  --ink-2: #4a4434;
+  --ink-3: #847b66;
+  --cream: #fffaf0;
+  --paper: #ffffff;
+  --line: #ece4d0;
+  --focus: #16130d;
+  --danger: #b3261e;
+  --radius: 14px;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #fbf6e9;
+    --ink-2: #d8d0bb;
+    --ink-3: #9d947d;
+    --cream: #1b1812;
+    --paper: #24201a;
+    --line: #3a3428;
+    --sun-soft: #3d3110;
+    --focus: #fcc000;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 14px/1.45 var(--font);
+  color: var(--ink);
+  background: var(--cream);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: var(--font-display); font-weight: 650; margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.hidden { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
