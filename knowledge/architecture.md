@@ -8,7 +8,7 @@ How Cluvori is built and in what order. Product rules: `spec.md`. Teko's finder 
 - **UI:** plain HTML/CSS/JS in the Tauri webview, no framework. One search window, one settings window, one onboarding window.
 - **Storage:** SQLite (rusqlite, bundled) with FTS5 for content and descriptions. Names stay in memory.
 - **AI:** Gemini REST API with the person's own key. No SDK.
-- **Windows APIs** through the `windows` crate: RegisterHotKey, ReadDirectoryChangesW, IShellItemImageFactory (thumbnails), Credential Manager, ShellExecute / SHOpenFolderAndSelectItems.
+- **Windows APIs** through the `windows` crate: a low-level keyboard hook (WH_KEYBOARD_LL) for double taps, RegisterHotKey for recorded combos, ReadDirectoryChangesW, IShellItemImageFactory (thumbnails), Credential Manager, ShellExecute / SHOpenFolderAndSelectItems.
 
 ## 2. Layout
 
@@ -27,7 +27,7 @@ src/
     thumb.rs                  shell thumbnails -> 512 px JPEG, no metadata
     open.rs                   open, reveal, drag-out
     keys.rs                   Credential Manager
-    hotkey.rs                 global shortcut
+    hotkey.rs                 double-tap hook + RegisterHotKey, conflict check
   app/                        Tauri app: tray, windows, commands, background jobs
     store.rs                  SQLite schema and queries
     indexer.rs                content job
@@ -99,7 +99,8 @@ Background, below-normal priority, paused on battery. Order: Documents, Desktop,
 
 | Case | Behaviour |
 |---|---|
-| Shortcut taken by another app | Tray balloon + Settings opens on the shortcut field |
+| Recorded combo taken by another app | Refused in the picker with a plain message; at start, tray balloon + Settings opens on the shortcut field |
+| Double tap not seen (hook removed, admin window in front) | Tray *Search* still works; hook re-installed on next start |
 | Index not ready | Search what is ready, show progress |
 | Key missing, offline, 429, bad JSON | Tier 0 only, one plain line, log the error kind |
 | File moved after indexing | Open fails: drop the row, refresh that folder |
@@ -133,5 +134,5 @@ Each milestone ends with the gate green and its live checks done by the owner. I
 - **Free-tier limits** may be too low for big photo folders. Batching plus a clear "N days left" message is the plan; issue M4 step 0 measures the real limit with the owner's key first.
 - **Free-tier privacy:** Google may use and review content sent through unpaid keys. The consent screen says it plainly; the default photo folders exclude Desktop and Downloads.
 - **Caption quality at 512 px / LOW resolution** is unknown until measured on the 50-photo set.
-- **Shortcut:** Ctrl+Alt+Space is not checked against common apps yet; the M0 issue checks it and falls back to asking.
+- **Shortcut:** double-tap Ctrl needs a low-level keyboard hook. Windows drops hooks that answer slowly, so the hook only times key-up/down events and posts a message; all work happens elsewhere. To verify in the shortcut issue: whether the hook sees keys while an elevated (admin) window is in front, and how it behaves in games and remote desktop. Recorded combos use RegisterHotKey, whose failure is the conflict signal.
 - **Name:** "Cluvori" not trademark-checked.
