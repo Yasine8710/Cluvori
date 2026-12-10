@@ -1,0 +1,9 @@
+src/target/
+node_modules/
+__pycache__/
+*.log
+results/**/*.png
+graphify-out/
+.env
+src/app/gen/
+results/
