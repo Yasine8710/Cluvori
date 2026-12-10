@@ -118,6 +118,69 @@ def test_content_rows_show_a_marked_snippet(browser, base):
     close_page(page)
 
 
+DESCRIBED = {
+    "rows": [dict(ROWS[0], name="Facture_mars.pdf", why="name")],
+    "query": {"kinds": ["pdf"], "after": 1772323200, "before": 1775001600, "name_terms": ["facture"]},
+    "chips": [
+        {"field": "kinds", "value": "pdf", "label": "PDF"},
+        {"field": "dates", "value": "", "label": "Mar 2026"},
+    ],
+    "ms": 700, "recent": False, "scanning": False, "files": 3, "about": 3, "note": None,
+}
+
+
+def test_description_asks_once_after_idle_and_shows_chips(browser, base):
+    page = open_page(browser, base, "search.html", {
+        "search": found(ROWS), "icons": {}, "wants_describe": True, "describe": DESCRIBED,
+        "search_without": found(ROWS),
+    })
+    page.fill("#q", "la facture de mars en pdf")
+    page.wait_for_selector(".chip")
+    labels = [t.replace("×", "").strip() for t in page.locator(".chip").all_text_contents()]
+    assert labels == ["PDF", "Mar 2026"], labels
+    assert len(calls(page, "describe")) == 1
+    assert calls(page, "describe")[0]["text"] == "la facture de mars en pdf"
+    page.click(".chip >> nth=1")
+    page.wait_for_function("document.querySelectorAll('.chip').length === 0")
+    sent = calls(page, "search_without")[0]
+    assert (sent["field"], sent["value"]) == ("dates", "")
+    assert sent["query"]["kinds"] == ["pdf"], "the page sends the query back for re-validation"
+    close_page(page)
+
+
+def test_enter_on_a_fresh_description_asks_instead_of_opening(browser, base):
+    page = open_page(browser, base, "search.html", {
+        "search": found(ROWS), "icons": {}, "wants_describe": True, "describe": DESCRIBED,
+    })
+    page.fill("#q", "photos from last summer")
+    page.wait_for_selector(".row")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".chip")
+    assert calls(page, "result_act") == []
+    assert len(calls(page, "describe")) == 1
+    close_page(page)
+
+
+def test_plain_names_never_ask(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}, "wants_describe": False})
+    page.fill("#q", "budget")
+    page.wait_for_timeout(900)
+    assert calls(page, "describe") == []
+    close_page(page)
+
+
+def test_ai_failure_keeps_rows_and_says_why(browser, base):
+    note = "Gemini is busy right now. Try again in a moment. Showing plain matches."
+    page = open_page(browser, base, "search.html", {
+        "search": found(ROWS), "icons": {}, "wants_describe": True, "describe": dict(found(ROWS), note=note),
+    })
+    page.fill("#q", "the contract from last year")
+    page.wait_for_selector(".note")  # string predicates that poll are blocked by the CSP
+    assert "busy" in page.inner_text("#status")
+    assert page.locator(".row").count() == 2
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_typing_searches_and_marks_the_match,
@@ -127,4 +190,8 @@ if __name__ == "__main__":
         test_moved_file_is_dropped_from_the_list,
         test_names_are_text_not_html,
         test_content_rows_show_a_marked_snippet,
+        test_description_asks_once_after_idle_and_shows_chips,
+        test_enter_on_a_fresh_description_asks_instead_of_opening,
+        test_plain_names_never_ask,
+        test_ai_failure_keeps_rows_and_says_why,
     ])

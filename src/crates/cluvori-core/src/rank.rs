@@ -10,6 +10,10 @@ use serde::Serialize;
 #[serde(rename_all = "lowercase")]
 pub enum Why {
     Name,
+    /// Passed the described filters (kind, date, size) without a word match.
+    Filters,
+    /// What the picture shows matches (look mode).
+    Look,
     Folder,
     Typo,
     Recent,
@@ -220,6 +224,88 @@ pub fn merge(
     all
 }
 
+/// A described search (issue #14): hard filters first, then any name term, synonym, text match
+/// or picture description scores. With no words at all, everything that passes the filters is
+/// listed, in the order asked for.
+pub fn search_query(
+    idx: &NameIndex,
+    q: &crate::query::FindQuery,
+    ctx: &Ctx,
+    content: &[usize],
+    looks: &[usize],
+    limit: usize,
+) -> Vec<Hit> {
+    use crate::query::Sort;
+    let terms: Vec<Vec<String>> = q
+        .name_words()
+        .iter()
+        .map(|t| words(t).map(str::to_string).collect::<Vec<_>>())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let has_words = !terms.is_empty() || !q.content_terms.is_empty() || !q.look_terms.is_empty();
+    let rank_of = |list: &[usize]| -> std::collections::HashMap<usize, i32> {
+        list.iter()
+            .enumerate()
+            .map(|(r, &ix)| (ix, (10 - r as i32).max(0) / 2))
+            .collect()
+    };
+    let (content, looks) = (rank_of(content), rank_of(looks));
+    let mut hits = Vec::new();
+    for (ix, e) in idx.entries().iter().enumerate() {
+        if !q.passes(&e.ext, e.size, e.mtime, &e.path) {
+            continue;
+        }
+        // Best single term (all its words must match), plus a little per extra term matched.
+        let mut best = 0;
+        let mut matched = 0;
+        for t in &terms {
+            let s: Option<i32> = t.iter().map(|w| word_score(e, w).map(|(s, _)| s)).sum();
+            if let Some(s) = s {
+                best = best.max(s);
+                matched += 1;
+            }
+        }
+        let name = if matched > 0 {
+            best + (matched - 1) * 5
+        } else {
+            0
+        };
+        let c = content.get(&ix).map(|o| CONTENT * 2 + o);
+        let l = looks.get(&ix).map(|o| CONTENT * 2 + o);
+        if has_words && name == 0 && c.is_none() && l.is_none() {
+            continue;
+        }
+        let why = if l.is_some() && name == 0 {
+            Why::Look
+        } else if c.is_some() && name == 0 {
+            Why::Content
+        } else if name > 0 {
+            Why::Name
+        } else {
+            Why::Filters
+        };
+        hits.push(Hit {
+            ix,
+            score: name + c.unwrap_or(0) + l.unwrap_or(0) + bonus(e, ctx),
+            why,
+        });
+    }
+    let es = idx.entries();
+    match q.sort {
+        Sort::Relevance => hits.sort_by_key(|h| {
+            (
+                std::cmp::Reverse(h.score),
+                std::cmp::Reverse(es[h.ix].mtime),
+            )
+        }),
+        Sort::Newest => hits.sort_by_key(|h| std::cmp::Reverse(es[h.ix].mtime)),
+        Sort::Oldest => hits.sort_by_key(|h| es[h.ix].mtime),
+        Sort::Largest => hits.sort_by_key(|h| std::cmp::Reverse(es[h.ix].size)),
+    }
+    hits.truncate(limit);
+    hits
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,6 +416,57 @@ mod tests {
         };
         let top = search(&n, "plan", &ctx, 1)[0];
         assert_eq!(n.entries()[top.ix].name, "plan-b.txt");
+    }
+
+    #[test]
+    fn described_search_filters_then_scores() {
+        use crate::query::{FindQuery, Kind, Sort};
+        let n = idx(&[
+            (r"C:\d\Facture_Orange_mars.pdf", 270),
+            (r"C:\d\invoice-orange.pdf", 280),
+            (r"C:\d\Facture_Orange_mars.docx", 270),
+            (r"C:\d\random.pdf", 275),
+            (r"C:\d\old-facture.pdf", 900),
+        ]);
+        let none = |_: &str| 0;
+        let ctx = Ctx {
+            now: NOW,
+            priors: &[0],
+            opened: &none,
+        };
+        let q = FindQuery {
+            name_terms: vec!["facture orange".into()],
+            synonyms: vec!["invoice".into()],
+            kinds: vec![Kind::Pdf],
+            after: Some(NOW - 300 * DAY),
+            ..Default::default()
+        };
+        let got: Vec<String> = search_query(&n, &q, &ctx, &[], &[], 10)
+            .iter()
+            .map(|h| n.entries()[h.ix].name.clone())
+            .collect();
+        assert_eq!(
+            got,
+            vec!["Facture_Orange_mars.pdf", "invoice-orange.pdf"],
+            "docx, old and unrelated files out"
+        );
+        // Only filters: everything that passes, newest first.
+        let q = FindQuery {
+            kinds: vec![Kind::Pdf],
+            sort: Sort::Newest,
+            ..Default::default()
+        };
+        let all = search_query(&n, &q, &ctx, &[], &[], 10);
+        assert_eq!(all.len(), 4);
+        assert_eq!(all[0].why, Why::Filters);
+        // A text match counts even without a name match.
+        let random = n.position(r"C:\d\random.pdf").unwrap();
+        let q = FindQuery {
+            content_terms: vec!["notice".into()],
+            ..Default::default()
+        };
+        let hit = search_query(&n, &q, &ctx, &[random], &[], 10);
+        assert_eq!((hit.len(), hit[0].why), (1, Why::Content));
     }
 
     #[test]

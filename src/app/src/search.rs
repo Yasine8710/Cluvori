@@ -3,6 +3,7 @@
 use crate::{lock, AppState};
 use base64::Engine;
 use cluvori_core::names::Entry;
+use cluvori_core::query::{day_string, Chip, FindQuery};
 use cluvori_core::rank::{self, Ctx, Why};
 use cluvori_win::{folders, shell};
 use serde::Serialize;
@@ -56,9 +57,14 @@ pub struct Row {
     pub snippet: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 pub struct Found {
     pub rows: Vec<Row>,
+    /// How the AI understood a described search (kept by the page for chip edits).
+    pub query: Option<FindQuery>,
+    pub chips: Vec<Chip>,
+    /// Plain words when the AI could not help (no key, offline, busy); local rows stay.
+    pub note: Option<String>,
     pub ms: u64,
     pub recent: bool,
     pub scanning: bool,
@@ -192,7 +198,149 @@ pub fn search(app: AppHandle, text: String) -> Found {
         scanning: p.scanning,
         files: p.files,
         about: p.about,
+        ..Default::default()
     }
+}
+
+/// Runs a described query locally: filters, names, synonyms, text (and later picture looks).
+fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
+    let state = app.state::<AppState>();
+    let roots = lock(&state.settings).folders.clone();
+    let pri = priors(&roots);
+    let opened = lock(&state.results.opened).clone();
+    let opened_fn = |p: &str| opened.get(p).copied().unwrap_or(0);
+    let ctx = Ctx {
+        now: now(),
+        priors: &pri,
+        opened: &opened_fn,
+    };
+    let text_words: Vec<&String> = q
+        .content_terms
+        .iter()
+        .chain(&q.name_terms)
+        .chain(&q.synonyms)
+        .collect();
+    let joined = text_words
+        .iter()
+        .map(|s| s.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let content_paths: Vec<String> = if joined.trim().is_empty() {
+        Vec::new()
+    } else {
+        lock(&state.content.store)
+            .as_ref()
+            .and_then(|st| st.search_content(&joined, LIMIT * 2).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|h| h.path)
+            .collect()
+    };
+    let mut rows: Vec<Row> = match state.names.index.read() {
+        Ok(idx) => {
+            let content: Vec<usize> = content_paths
+                .iter()
+                .filter_map(|p| idx.position(p))
+                .collect();
+            rank::search_query(&idx, q, &ctx, &content, &[], LIMIT)
+                .into_iter()
+                .map(|h| row(&idx.entries()[h.ix], h.why, &roots))
+                .collect()
+        }
+        Err(_) => Vec::new(),
+    };
+    let in_text: HashSet<&String> = content_paths.iter().collect();
+    let want: Vec<String> = rows
+        .iter()
+        .filter(|r| in_text.contains(&r.path))
+        .take(10)
+        .map(|r| r.path.clone())
+        .collect();
+    if !want.is_empty() {
+        if let Some(st) = lock(&state.content.store).as_ref() {
+            let mut sn = st.snippets(&want, &joined);
+            for r in rows.iter_mut() {
+                r.snippet = sn.remove(&r.path);
+            }
+        }
+    }
+    *lock(&state.results.shown) = rows.iter().map(|r| r.path.clone()).collect();
+    let p = crate::names::progress(&state.names);
+    Found {
+        rows,
+        chips: q.chips(now()),
+        query: Some(q.clone()),
+        ms: t.elapsed().as_millis() as u64,
+        scanning: p.scanning,
+        files: p.files,
+        about: p.about,
+        ..Default::default()
+    }
+}
+
+/// A described search (spec 4.2 step 3): one AI call turns the sentence into filters, then the
+/// search runs locally. When the AI cannot help, the plain search runs and `note` says why.
+#[tauri::command]
+pub async fn describe(app: AppHandle, text: String, locale: String) -> Found {
+    let t = Instant::now();
+    let text: String = text.chars().take(300).collect();
+    let locale: String = locale
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(20)
+        .collect();
+    let model = lock(&app.state::<AppState>().settings).model.clone();
+    let today = day_string(now());
+    let n = now();
+    let sentence = text.clone();
+    let asked = tauri::async_runtime::spawn_blocking(move || {
+        let key = cluvori_win::keys::read_key().ok_or(cluvori_ai::AiError::BadKey)?;
+        let c = cluvori_ai::Client::new(&key, std::time::Duration::from_secs(4))?;
+        cluvori_ai::find::find(&c, &model, &sentence, &today, &locale, n)
+    })
+    .await
+    .unwrap_or(Err(cluvori_ai::AiError::Network));
+    let ai_ms = t.elapsed().as_millis() as i64;
+    let state = app.state::<AppState>();
+    match asked {
+        Ok(q) => {
+            let found = run_query(&app, &q, t);
+            state.log.event(
+                "describe",
+                &[
+                    ("ai_ms", ai_ms),
+                    ("rows", found.rows.len() as i64),
+                    ("chips", found.chips.len() as i64),
+                ],
+            );
+            found
+        }
+        Err(e) => {
+            state.log.event(e.kind(), &[("ai_ms", ai_ms)]);
+            let mut found = search(app.clone(), text);
+            found.note = Some(match e {
+                cluvori_ai::AiError::BadKey if cluvori_win::keys::read_key().is_none() => {
+                    "Add a free Gemini key in Settings to search by describing.".into()
+                }
+                other => format!("{} Showing plain matches.", other.message()),
+            });
+            found
+        }
+    }
+}
+
+/// The page removed a chip: run the query without it locally, no AI. The query comes back from
+/// the page, so it is validated again.
+#[tauri::command]
+pub fn search_without(app: AppHandle, query: FindQuery, field: String, value: String) -> Found {
+    let q = query.without(&field, &value).sanitized(now());
+    run_query(&app, &q, Instant::now())
+}
+
+/// Whether a described search is possible and the text reads like one.
+#[tauri::command]
+pub fn wants_describe(text: String) -> bool {
+    cluvori_core::query::looks_like_description(&text) && cluvori_win::keys::read_key().is_some()
 }
 
 /// Icons for these extensions, as data URIs, from Windows (cached per extension).

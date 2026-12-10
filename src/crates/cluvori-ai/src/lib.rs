@@ -207,13 +207,14 @@ pub fn default_model(models: &[String]) -> Option<String> {
 }
 
 /// The text of the first part of the first candidate.
-#[allow(dead_code)] // used by find (#14) and describe (#18)
+#[allow(dead_code)] // used by describe (#18)
 pub(crate) fn first_text(v: &Value) -> Option<&str> {
     v["candidates"][0]["content"]["parts"][0]["text"].as_str()
 }
 
 #[cfg(test)]
 pub(crate) mod fake;
+pub mod find;
 
 #[cfg(test)]
 mod tests {
