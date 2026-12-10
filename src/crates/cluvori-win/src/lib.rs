@@ -2,3 +2,5 @@
 
 pub mod autostart;
 pub mod folders;
+pub mod hook;
+pub mod process;

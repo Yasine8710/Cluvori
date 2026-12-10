@@ -35,6 +35,7 @@ pub fn search_window(app: &AppHandle) -> tauri::Result<()> {
 
 /// Shows the bar at the top centre of the monitor with the pointer, focused.
 pub fn show_search(app: &AppHandle) {
+    let t = std::time::Instant::now();
     let Some(win) = app.get_webview_window(SEARCH) else {
         return;
     };
@@ -51,6 +52,9 @@ pub fn show_search(app: &AppHandle) {
     let _ = win.show();
     let _ = win.set_focus();
     let _ = tauri::Emitter::emit(&win, "search-open", ());
+    app.state::<crate::AppState>()
+        .log
+        .event("open", &[("ms", t.elapsed().as_millis() as i64)]);
 }
 
 pub fn hide_search(app: &AppHandle) {

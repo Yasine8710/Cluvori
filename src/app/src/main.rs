@@ -1,6 +1,7 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod shortcut;
 mod windows;
 
 use cluvori_core::log::Log;
@@ -15,6 +16,8 @@ use tauri::{App, Manager, RunEvent};
 pub struct AppState {
     pub settings: Mutex<Settings>,
     pub log: Log,
+    /// Shown once in Settings: why the shortcut changed or is shared (spec 4.4).
+    pub shortcut_problem: Mutex<Option<String>>,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -30,7 +33,6 @@ fn main() {
         Settings::with_folders(folders::default_folders(), folders::default_look_folders());
     let settings = Settings::load(&settings_path(), defaults);
     let log = Log::new(&folders::data_dir());
-    log.event("start", &[("folders", settings.folders.len() as i64)]);
     let app = tauri::Builder::default()
         // A second launch exits at once; the running copy opens search.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -39,11 +41,22 @@ fn main() {
         .manage(AppState {
             settings: Mutex::new(settings),
             log,
+            shortcut_problem: Mutex::new(None),
         })
-        .invoke_handler(tauri::generate_handler![windows::search_hide])
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            windows::search_hide,
+            shortcut::shortcut_status,
+            shortcut::shortcut_set
+        ])
         .setup(|app| {
+            let state = app.state::<AppState>();
+            let folders = lock(&state.settings).folders.len() as i64;
+            state.log.event("start", &[("folders", folders)]);
             tray(app)?;
             windows::search_window(app.handle())?;
+            shortcut::start(app.handle());
+            shortcut::apply_saved(app.handle());
             // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
             if lock(&app.state::<AppState>().settings).start_with_windows {
                 let _ = autostart::set(true);
