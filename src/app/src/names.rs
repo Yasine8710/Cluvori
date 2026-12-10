@@ -3,11 +3,14 @@
 
 use crate::{lock, AppState};
 use cluvori_core::names::NameIndex;
-use cluvori_win::walk::{walk, Rules};
+use cluvori_win::walk::{distinct_roots, walk, Rules};
+use cluvori_win::watch::{self, Change};
 use cluvori_win::{power, walk as w};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::sync::RwLock;
+use std::time::Duration;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -18,6 +21,8 @@ pub struct Names {
     /// Files in the last complete walk, to show "12,400 of about 27,000".
     pub last_total: AtomicUsize,
     pub cancel: AtomicBool,
+    /// Dropping it stops watching (when the folders change).
+    pub watcher: Mutex<Option<notify::RecommendedWatcher>>,
 }
 
 #[derive(Serialize, Clone)]
@@ -95,4 +100,51 @@ pub fn rescan(app: &AppHandle) {
 #[tauri::command]
 pub fn names_status(state: tauri::State<'_, AppState>) -> Progress {
     progress(&state.names)
+}
+
+/// Watches the searched folders; changes are gathered for 2 s, then applied to the list.
+pub fn watch(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (roots, exclusions) = {
+        let s = lock(&state.settings);
+        (distinct_roots(&s.folders), s.exclusions.clone())
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<Change>();
+    *lock(&state.names.watcher) = watch::start(&roots, tx);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let rules = Rules::new(&exclusions);
+        // Ends when the watcher is dropped (its sender goes with it).
+        while let Ok(first) = rx.recv() {
+            std::thread::sleep(Duration::from_secs(2));
+            let mut paths = Vec::new();
+            let mut rescan_all = false;
+            for c in std::iter::once(first).chain(rx.try_iter()) {
+                match c {
+                    Change::Path(p) => paths.push(p),
+                    Change::Rescan => rescan_all = true,
+                }
+            }
+            let state = app.state::<AppState>();
+            if rescan_all {
+                state.log.event("watch_overflow", &[]);
+                rescan(&app);
+                continue;
+            }
+            let t = Instant::now();
+            let done = match state.names.index.write() {
+                Ok(mut idx) => watch::apply(&mut idx, &paths, &roots, &rules),
+                Err(_) => continue,
+            };
+            state.log.event(
+                "watch",
+                &[
+                    ("paths", paths.len() as i64),
+                    ("added", done.added as i64),
+                    ("removed", done.removed as i64),
+                    ("ms", t.elapsed().as_millis() as i64),
+                ],
+            );
+        }
+    });
 }

@@ -69,6 +69,7 @@ fn main() {
             windows::search_window(app.handle())?;
             shortcut::start(app.handle());
             shortcut::apply_saved(app.handle());
+            names::watch(app.handle());
             names::rescan(app.handle());
             // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
             if lock(&app.state::<AppState>().settings).start_with_windows {

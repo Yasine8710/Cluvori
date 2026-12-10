@@ -18,6 +18,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 drag = "2.1"
 base64 = "0.22"
+notify = "9"
 serde.workspace = true
 serde_json.workspace = true
 cluvori-core.workspace = true
