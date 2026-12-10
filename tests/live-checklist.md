@@ -8,3 +8,9 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 - [ ] #3 Closing Settings does not quit; only Quit does.
 - [ ] #3 Start with Windows on (Settings): survives a restart.
 - [ ] #3 Idle 5 minutes in Task Manager: cluvori.exe 0.0-0.1 % CPU; note RAM of cluvori.exe and its WebView2 processes.
+- [ ] #4 Tap Ctrl twice in Notepad, Explorer, a browser: the bar opens, focused, at the top centre of the monitor with the pointer.
+- [ ] #4 Ctrl+C then Ctrl+V, Ctrl+click twice, Ctrl+wheel: the bar does not open.
+- [ ] #4 Full-screen video or game in front: double Ctrl does nothing (Settings switch on).
+- [ ] #4 Second monitor with a different scale: bar opens there, right size.
+- [ ] #4 Record and write here: does double Ctrl work with an admin window (Task Manager) in front? In remote desktop?
+- [ ] #4 Set Ctrl+Shift+F in Settings: works; set Alt+Tab: refused with a message.

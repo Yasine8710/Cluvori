@@ -5,3 +5,5 @@ pub mod settings;
 
 /// Default Gemini model; issue #15 measures the free limits before this is final.
 pub const DEFAULT_MODEL: &str = "gemini-3.8-flash";
+pub mod shortcut;
+pub mod tap;

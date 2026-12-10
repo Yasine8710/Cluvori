@@ -5,8 +5,18 @@
   <title>Cluvori</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/search.css">
 </head>
 <body>
-  <main id="bar"></main>
+  <main class="bar" id="bar">
+    <div class="field">
+      <svg class="glass" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search your files" placeholder="Type a name, or describe the file">
+    </div>
+    <div id="chips" class="chips" aria-label="How Cluvori understood your search"></div>
+    <ul id="results" class="results" role="listbox" aria-label="Results"></ul>
+    <footer id="status" class="status" aria-live="polite"></footer>
+  </main>
+  <script src="lib/search.js"></script>
 </body>
 </html>
