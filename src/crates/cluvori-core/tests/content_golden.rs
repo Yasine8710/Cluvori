@@ -88,16 +88,33 @@ fn eight_of_ten_content_queries_in_top_five() {
 #[test]
 #[ignore]
 fn real_index_query_times() {
-    let p = std::path::Path::new(&std::env::var("LOCALAPPDATA").unwrap()).join(r"Cluvori\cluvori.db");
+    let p =
+        std::path::Path::new(&std::env::var("LOCALAPPDATA").unwrap()).join(r"Cluvori\cluvori.db");
     let store = Store::open(&p).unwrap();
     let mut times = Vec::new();
-    for q in ["invoice", "the contract with the 30 day notice", "rapport", "password", "a", "meeting notes march", "zzzzqx"] {
+    for q in [
+        "invoice",
+        "the contract with the 30 day notice",
+        "rapport",
+        "password",
+        "a",
+        "meeting notes march",
+        "zzzzqx",
+    ] {
         let t = std::time::Instant::now();
         let n = store.search_content(q, 50).unwrap().len();
-        let paths: Vec<String> = store.search_content(q, 10).unwrap().into_iter().map(|h| h.path).collect();
+        let paths: Vec<String> = store
+            .search_content(q, 10)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.path)
+            .collect();
         let _ = store.snippets(&paths, q);
         times.push(t.elapsed().as_millis());
-        println!("{n:>3} hits, {} ms (query + 10 snippets)", t.elapsed().as_millis());
+        println!(
+            "{n:>3} hits, {} ms (query + 10 snippets)",
+            t.elapsed().as_millis()
+        );
     }
     times.sort();
     println!("worst {} ms", times.last().unwrap());
