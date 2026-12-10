@@ -3,6 +3,7 @@
 
 mod ai;
 mod content;
+mod looks;
 mod names;
 mod search;
 mod shortcut;
@@ -25,6 +26,7 @@ pub struct AppState {
     pub names: names::Names,
     pub results: search::Results,
     pub content: content::Content,
+    pub looks: looks::Looks,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -52,6 +54,7 @@ fn main() {
             names: names::Names::default(),
             results: search::Results::load(),
             content: content::Content::open(),
+            looks: looks::Looks::default(),
         })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
@@ -71,7 +74,8 @@ fn main() {
             ai::key_status,
             ai::key_save,
             ai::key_remove,
-            ai::open_link
+            ai::open_link,
+            looks::looks_status
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -84,6 +88,7 @@ fn main() {
             names::watch(app.handle());
             names::rescan(app.handle());
             content::start(app.handle());
+            looks::start(app.handle());
             // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
             if lock(&app.state::<AppState>().settings).start_with_windows {
                 let _ = autostart::set(true);
