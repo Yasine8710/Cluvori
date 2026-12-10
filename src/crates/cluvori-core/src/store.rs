@@ -165,11 +165,29 @@ impl Store {
         Ok(())
     }
 
-    /// Files with readable text whose words all appear (prefix match), best first.
+    /// Files whose text holds every word (prefix match), best first; when that finds few, files
+    /// holding some of the words follow (a sentence rarely matches word for word).
     pub fn search_content(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<ContentHit>> {
-        let Some(m) = match_expr(query) else {
+        let Some(all) = match_expr(query, " AND ") else {
             return Ok(Vec::new());
         };
+        let mut hits = self.run_match(&all, limit)?;
+        if hits.len() < 5 {
+            if let Some(any) = match_expr(query, " OR ") {
+                for h in self.run_match(&any, limit)? {
+                    if hits.len() >= limit {
+                        break;
+                    }
+                    if !hits.iter().any(|x| x.path == h.path) {
+                        hits.push(h);
+                    }
+                }
+            }
+        }
+        Ok(hits)
+    }
+
+    fn run_match(&self, m: &str, limit: usize) -> rusqlite::Result<Vec<ContentHit>> {
         let mut st = self.db.prepare(
             "SELECT f.path, bm25(content) AS r FROM content
              JOIN files f ON f.id = content.rowid
@@ -195,6 +213,28 @@ impl Store {
             )
             .optional()?;
         Ok(raw.and_then(|raw| snippet_of(&raw, query)))
+    }
+
+    /// Snippets for several files, using the folded copy FTS keeps to find the match fast.
+    pub fn snippets(&self, paths: &[String], query: &str) -> HashMap<String, String> {
+        let mut out = HashMap::new();
+        let Ok(mut st) = self.db.prepare(
+            "SELECT c.folded, t.raw FROM files f JOIN content c ON c.rowid = f.id
+             JOIN texts t ON t.file_id = f.id WHERE f.path = ?1",
+        ) else {
+            return out;
+        };
+        for p in paths {
+            let row: Option<(String, String)> = st
+                .query_row([p], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .ok()
+                .flatten();
+            if let Some(s) = row.and_then(|(folded, raw)| snippet_fast(&folded, &raw, query)) {
+                out.insert(p.clone(), s);
+            }
+        }
+        out
     }
 
     pub fn counts(&self) -> rusqlite::Result<(i64, i64)> {
@@ -232,27 +272,52 @@ impl Store {
     }
 }
 
-/// `30 day notice` -> `"30"* AND "day"* AND "notice"*`. None when no words.
-pub fn match_expr(query: &str) -> Option<String> {
+/// Little words that say nothing about a file (English, French, Arabic), dropped from content
+/// queries unless nothing else is left.
+const STOP: &[&str] = &[
+    "the", "a", "an", "of", "with", "to", "in", "on", "for", "from", "that", "this", "is", "are",
+    "was", "about", "my", "and", "or", "it", "which", "where", "le", "la", "les", "de", "des",
+    "du", "un", "une", "et", "en", "pour", "avec", "que", "qui", "sur", "dans", "mon", "ma", "mes",
+    "au", "aux", "في", "من", "على", "الى", "عن", "مع", "هذه", "هذا", "التي", "الذي", "و",
+];
+
+/// `the 30 day notice` -> `"30"* AND "day"* AND "notice"*` (or joined with OR). None when no words.
+pub fn match_expr(query: &str, join: &str) -> Option<String> {
     let f = fold(query);
-    let terms: Vec<String> = words(&f)
-        .take(12)
+    let all: Vec<&str> = words(&f).take(12).collect();
+    let kept: Vec<&str> = all.iter().copied().filter(|w| !STOP.contains(w)).collect();
+    let terms: Vec<String> = if kept.is_empty() { all } else { kept }
+        .iter()
         .map(|w| format!("\"{}\"*", w.replace('"', "")))
         .collect();
-    (!terms.is_empty()).then(|| terms.join(" AND "))
+    (!terms.is_empty()).then(|| terms.join(join))
 }
 
-/// About 160 characters of `raw` around the first word of `query` that occurs.
-pub fn snippet_of(raw: &str, query: &str) -> Option<String> {
-    let (folded, map) = fold_map(raw);
+/// Like `snippet_of`, but finds the match in the stored folded text and folds the original only
+/// up to that point.
+pub fn snippet_fast(folded: &str, raw: &str, query: &str) -> Option<String> {
     let fq = fold(query);
     let at = words(&fq).filter_map(|w| folded.find(w)).min()?;
-    let start_raw = map[at];
-    let mut start = start_raw.saturating_sub(60);
+    // Walk the original until its folded length reaches the match.
+    let mut len = 0;
+    let mut buf = [0u8; 4];
+    let mut raw_at = raw.len();
+    for (i, c) in raw.char_indices() {
+        if len >= at {
+            raw_at = i;
+            break;
+        }
+        len += fold(c.encode_utf8(&mut buf)).len();
+    }
+    window(raw, raw_at)
+}
+
+fn window(raw: &str, at: usize) -> Option<String> {
+    let mut start = at.saturating_sub(60);
     while !raw.is_char_boundary(start) {
         start -= 1;
     }
-    let mut end = (start_raw + 100).min(raw.len());
+    let mut end = (at + 100).min(raw.len());
     while !raw.is_char_boundary(end) {
         end += 1;
     }
@@ -260,6 +325,9 @@ pub fn snippet_of(raw: &str, query: &str) -> Option<String> {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
+    if s.is_empty() {
+        return None;
+    }
     if start > 0 {
         s.insert(0, '…');
     }
@@ -267,6 +335,14 @@ pub fn snippet_of(raw: &str, query: &str) -> Option<String> {
         s.push('…');
     }
     Some(s)
+}
+
+/// About 160 characters of `raw` around the first word of `query` that occurs.
+pub fn snippet_of(raw: &str, query: &str) -> Option<String> {
+    let (folded, map) = fold_map(raw);
+    let fq = fold(query);
+    let at = words(&fq).filter_map(|w| folded.find(w)).min()?;
+    window(raw, map[at])
 }
 
 #[cfg(test)]
@@ -331,6 +407,18 @@ mod tests {
         assert!(sn.contains("Préavis de 30 jours"), "{sn}");
         assert!(sn.starts_with('…') && sn.ends_with('…'));
         assert!(sn.chars().count() < 200);
+    }
+
+    #[test]
+    fn fast_snippet_matches_the_slow_one() {
+        let raw = format!(
+            "{} Ça coûte 30 € — le PRÉAVIS est de 30 jours. {}",
+            "ß ".repeat(50),
+            "z ".repeat(50)
+        );
+        let fast = snippet_fast(&fold(&raw), &raw, "preavis").unwrap();
+        assert_eq!(fast, snippet_of(&raw, "preavis").unwrap());
+        assert!(fast.contains("PRÉAVIS"), "{fast}");
     }
 
     #[test]

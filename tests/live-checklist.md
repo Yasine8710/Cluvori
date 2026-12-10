@@ -25,3 +25,4 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 
 ## M2 Content
 - [ ] #10 First start on a fresh profile: `content_pass` line in the log; PC stays responsive while it runs; laptop on battery: reading pauses. (Owner PC 2026-12-10, release: ~1,584 docs, 1,569 with text, first ~1,475 in under 12 s; killed mid-run and restarted: the last 89 read in 2.7 s, 0 duplicates; cluvori.db 38 MB.)
+- [ ] #12 Search a sentence from inside one of your documents (e.g. a phrase in a contract or an invoice): it is in the top 5 with the words marked in a snippet. (Owner index 2026-12-10: content query + 10 snippets 0-13 ms, 32 ms for a one-letter word, now skipped.)

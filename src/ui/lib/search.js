@@ -11,6 +11,7 @@ let rows = [];
 let sel = 0;
 let seq = 0;
 let found = null;
+let content = null;
 const icons = {};
 
 // ---------- text helpers ----------
@@ -88,6 +89,7 @@ const WHY = {
   folder: "Found by its folder",
   typo: "Close to what you typed",
   recent: "Recent",
+  content: "Text inside matches",
 };
 
 // ---------- rendering ----------
@@ -117,6 +119,12 @@ function render() {
     meta.className = "meta";
     meta.textContent = r.place;
     text.append(name, meta);
+    if (r.snippet) {
+      const sn = document.createElement("div");
+      sn.className = "snippet";
+      sn.append(marked(r.snippet, q.value));
+      text.append(sn);
+    }
 
     const side = document.createElement("div");
     side.className = "side";
@@ -151,6 +159,8 @@ function renderStatus() {
     line.textContent = "Nothing found. Check the spelling, or describe the file in a few words.";
   } else if (found.recent && rows.length) {
     line.textContent = "Recent files";
+  } else if (content && content.running && !rows.length) {
+    line.textContent = `Reading the text inside documents, ${content.done.toLocaleString()} of ${content.total.toLocaleString()}`;
   } else if (rows.length) {
     line.textContent = "Enter open · Ctrl+Enter show in folder · Ctrl+C copy path";
   }
@@ -267,6 +277,11 @@ listen("names-progress", (ev) => {
   Object.assign(found, ev.payload);
   if (!ev.payload.scanning) run();
   else renderStatus();
+});
+
+listen("content-progress", (ev) => {
+  content = ev.payload;
+  renderStatus();
 });
 
 new ResizeObserver(fit).observe(bar);
