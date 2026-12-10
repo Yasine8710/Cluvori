@@ -16,3 +16,4 @@ unicode-normalization = "0.1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = "0.42"
 lopdf = { version = "0.48", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled"] }

@@ -10,4 +10,5 @@ pub mod names;
 pub mod normalize;
 pub mod rank;
 pub mod shortcut;
+pub mod store;
 pub mod tap;

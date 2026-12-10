@@ -22,3 +22,6 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 - [ ] #8 Drag a result into a mail draft or a chat: the file is attached.
 - [ ] #8 Empty bar shows recent files.
 - [ ] #9 Save a new file to Desktop, search its name after 3 s: found. Delete it: gone. Rename a folder: its files show the new place. (Probe 2026-12-10: add and delete in Downloads applied in 1-3 ms after the 2 s batch.)
+
+## M2 Content
+- [ ] #10 First start on a fresh profile: `content_pass` line in the log; PC stays responsive while it runs; laptop on battery: reading pauses. (Owner PC 2026-12-10, release: ~1,584 docs, 1,569 with text, first ~1,475 in under 12 s; killed mid-run and restarted: the last 89 read in 2.7 s, 0 duplicates; cluvori.db 38 MB.)

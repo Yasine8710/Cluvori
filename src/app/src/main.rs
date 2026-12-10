@@ -1,6 +1,7 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod content;
 mod names;
 mod search;
 mod shortcut;
@@ -22,6 +23,7 @@ pub struct AppState {
     pub shortcut_problem: Mutex<Option<String>>,
     pub names: names::Names,
     pub results: search::Results,
+    pub content: content::Content,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -48,6 +50,7 @@ fn main() {
             shortcut_problem: Mutex::new(None),
             names: names::Names::default(),
             results: search::Results::load(),
+            content: content::Content::open(),
         })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
@@ -59,7 +62,8 @@ fn main() {
             search::search,
             search::icons,
             search::result_act,
-            search::drag_out
+            search::drag_out,
+            content::content_status
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -71,6 +75,7 @@ fn main() {
             shortcut::apply_saved(app.handle());
             names::watch(app.handle());
             names::rescan(app.handle());
+            content::start(app.handle());
             // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
             if lock(&app.state::<AppState>().settings).start_with_windows {
                 let _ = autostart::set(true);

@@ -82,6 +82,7 @@ pub fn rescan(app: &AppHandle) {
             }
         }
         state.names.scanning.store(false, Ordering::SeqCst);
+        crate::content::wake(&app);
         state.log.event(
             "walk",
             &[
@@ -136,6 +137,9 @@ pub fn watch(app: &AppHandle) {
                 Ok(mut idx) => watch::apply(&mut idx, &paths, &roots, &rules),
                 Err(_) => continue,
             };
+            if done.added + done.removed > 0 {
+                crate::content::wake(&app);
+            }
             state.log.event(
                 "watch",
                 &[
