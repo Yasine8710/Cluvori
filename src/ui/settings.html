@@ -5,8 +5,65 @@
   <title>Cluvori settings</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/settings.css">
 </head>
 <body>
-  <main id="settings"><h1>Settings</h1></main>
+  <div class="layout">
+    <nav class="nav" aria-label="Settings sections">
+      <div class="brand"><img src="img/owl.png" alt=""><span>cluvori</span></div>
+      <a href="#general" data-section="general">General</a>
+      <a href="#folders" data-section="folders">Folders</a>
+      <a href="#describe" data-section="describe">Describing</a>
+      <a href="#photos" data-section="photos">Photos</a>
+      <a href="#data" data-section="data">Your data</a>
+      <a href="#about" data-section="about">About</a>
+    </nav>
+    <main class="panels">
+      <section id="general" class="panel" hidden>
+        <h1>General</h1>
+      </section>
+
+      <section id="folders" class="panel" hidden>
+        <h1>Folders</h1>
+      </section>
+
+      <section id="describe" class="panel" hidden>
+        <h1>Search by describing</h1>
+        <p class="lead">Type a sentence like <q>the pdf from last March</q> and Cluvori asks Google Gemini what you mean. Only your sentence, today's date and your language are sent. Never your files, their names or what is inside them.</p>
+        <div id="key-none" class="card" hidden>
+          <h2>Add a free Gemini key</h2>
+          <ol class="steps">
+            <li><button type="button" class="link" id="get-key">Get a free key</button> from Google AI Studio (sign in with Google, then <q>Create API key</q>).</li>
+            <li>Paste it here.</li>
+          </ol>
+          <div class="row-input">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Gemini key" placeholder="Paste your key">
+            <button type="button" id="key-save" class="primary">Check and save</button>
+          </div>
+          <p id="key-msg" class="msg" role="status" aria-live="polite"></p>
+          <p class="hint">Without a key, search by name and by what documents say still works.</p>
+        </div>
+        <div id="key-set" class="card" hidden>
+          <h2>Ready</h2>
+          <p>Key saved, ending in <strong id="key-tail"></strong>. Model: <span id="key-model"></span>.</p>
+          <p class="hint">The key is kept in Windows Credential Manager, not in a file.</p>
+          <button type="button" id="key-remove">Remove key</button>
+        </div>
+      </section>
+
+      <section id="photos" class="panel" hidden>
+        <h1>Find photos by what they show</h1>
+      </section>
+
+      <section id="data" class="panel" hidden>
+        <h1>Your data</h1>
+      </section>
+
+      <section id="about" class="panel" hidden>
+        <h1>About Cluvori</h1>
+      </section>
+    </main>
+  </div>
+  <script src="lib/settings.js"></script>
 </body>
 </html>
