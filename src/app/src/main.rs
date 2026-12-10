@@ -1,6 +1,7 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod content;
 mod names;
 mod search;
@@ -63,7 +64,11 @@ fn main() {
             search::icons,
             search::result_act,
             search::drag_out,
-            content::content_status
+            content::content_status,
+            ai::key_status,
+            ai::key_save,
+            ai::key_remove,
+            ai::open_link
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

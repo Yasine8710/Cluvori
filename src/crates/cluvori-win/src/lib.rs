@@ -3,6 +3,7 @@
 pub mod autostart;
 pub mod folders;
 pub mod hook;
+pub mod keys;
 pub mod power;
 pub mod process;
 pub mod shell;
