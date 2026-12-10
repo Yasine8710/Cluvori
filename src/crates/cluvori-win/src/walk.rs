@@ -304,3 +304,44 @@ mod bench {
         println!("walk: {n} files, {stats:?}, {} ms", t.elapsed().as_millis());
     }
 }
+
+#[cfg(test)]
+mod extract_bench {
+    use super::*;
+
+    /// Reads the text of up to 300 real documents per type on this PC, counts only:
+    /// `cargo test -p cluvori-win --release extract_real -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn extract_real_files() {
+        let roots = crate::folders::default_folders();
+        let mut files = Vec::new();
+        walk(
+            &roots,
+            &Rules::new(&[]),
+            &AtomicBool::new(false),
+            &mut |b, _| files.extend(b),
+        );
+        let mut per: std::collections::BTreeMap<String, (usize, usize, u128)> = Default::default();
+        for e in files
+            .iter()
+            .filter(|e| cluvori_core::extract::readable(&e.ext) && !e.cloud && e.size < 300 << 20)
+        {
+            let slot = per.entry(e.ext.clone()).or_default();
+            if slot.0 >= 300 {
+                continue;
+            }
+            let t = std::time::Instant::now();
+            let ok = std::fs::read(&e.path)
+                .ok()
+                .and_then(|b| cluvori_core::extract::extract(&e.ext, &b))
+                .is_some();
+            slot.0 += 1;
+            slot.1 += usize::from(ok);
+            slot.2 += t.elapsed().as_millis();
+        }
+        for (ext, (n, ok, ms)) in per {
+            println!("{ext:>5}: {ok}/{n} with text, {ms} ms total");
+        }
+    }
+}
