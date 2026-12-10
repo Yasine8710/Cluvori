@@ -29,6 +29,20 @@ pub fn fold(s: &str) -> String {
     out
 }
 
+/// Like `fold`, plus for each byte of the folded text the byte offset of the original character
+/// it came from, so a match found in folded text can be shown in the original.
+pub fn fold_map(s: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(s.len());
+    let mut map = Vec::with_capacity(s.len());
+    let mut buf = [0u8; 4];
+    for (i, c) in s.char_indices() {
+        let f = fold(c.encode_utf8(&mut buf));
+        out.push_str(&f);
+        map.extend(std::iter::repeat_n(i, f.len()));
+    }
+    (out, map)
+}
+
 /// Words of a folded text: runs of letters and digits.
 pub fn words(folded: &str) -> impl Iterator<Item = &str> {
     folded
@@ -86,6 +100,17 @@ mod tests {
         assert_eq!(fold("فاتورة"), "فاتوره");
         assert_eq!(fold("مصطفى"), "مصطفي");
         assert_eq!(fold("كتـــاب"), "كتاب");
+    }
+
+    #[test]
+    fn fold_map_points_back_to_the_original() {
+        let raw = "Le Résumé Straße";
+        let (f, map) = fold_map(raw);
+        assert_eq!(f, "le resume strasse");
+        let at = f.find("resume").unwrap();
+        assert_eq!(&raw[map[at]..], "Résumé Straße");
+        let ss = f.find("strasse").unwrap();
+        assert_eq!(&raw[map[ss]..], "Straße");
     }
 
     #[test]
