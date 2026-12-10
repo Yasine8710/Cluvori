@@ -19,14 +19,20 @@ const QUALITY: u8 = 80;
 /// JPEG bytes of the file's thumbnail, longest side at most 512 px. None when Windows has no
 /// thumbnail for it (no codec, not a picture or video).
 pub fn jpeg(path: &Path) -> Option<Vec<u8>> {
+    small(path, MAX_SIDE)
+}
+
+/// Like `jpeg`, longest side at most `side` px (the results grid uses 160).
+pub fn small(path: &Path, side: u32) -> Option<Vec<u8>> {
+    let side = side.clamp(16, MAX_SIDE);
     // SAFETY: COM is started for this thread (a second call is harmless); the bitmap is freed.
     let (w, h, rgba) = unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let item: IShellItemImageFactory =
             SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None).ok()?;
         let size = SIZE {
-            cx: MAX_SIDE as i32,
-            cy: MAX_SIDE as i32,
+            cx: side as i32,
+            cy: side as i32,
         };
         // THUMBNAILONLY: never the generic file-type icon.
         let bmp = item
@@ -40,8 +46,8 @@ pub fn jpeg(path: &Path) -> Option<Vec<u8>> {
         px?
     };
     let mut img = image::RgbaImage::from_raw(w, h, rgba)?;
-    if w.max(h) > MAX_SIDE {
-        img = image::imageops::thumbnail(&img, MAX_SIDE * w / w.max(h), MAX_SIDE * h / w.max(h));
+    if w.max(h) > side {
+        img = image::imageops::thumbnail(&img, side * w / w.max(h), side * h / w.max(h));
     }
     let rgb = image::DynamicImage::ImageRgba8(img).to_rgb8();
     let mut out = Vec::new();

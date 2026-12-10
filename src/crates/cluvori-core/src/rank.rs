@@ -306,6 +306,49 @@ pub fn search_query(
     hits
 }
 
+/// Adds pictures whose description matches (look mode) to an already merged list.
+pub fn merge_looks(
+    idx: &NameIndex,
+    hits: Vec<Hit>,
+    looks: &[usize],
+    query: &str,
+    ctx: &Ctx,
+    limit: usize,
+) -> Vec<Hit> {
+    let terms = words(&fold(query)).count().max(1) as i32;
+    let mut by_ix: std::collections::HashMap<usize, Hit> =
+        hits.into_iter().map(|h| (h.ix, h)).collect();
+    for (rank, &ix) in looks.iter().enumerate() {
+        let Some(e) = idx.entries().get(ix) else {
+            continue;
+        };
+        let order = (10 - rank as i32).max(0) / 2;
+        match by_ix.get_mut(&ix) {
+            Some(h) => h.score += BOTH + order,
+            None => {
+                by_ix.insert(
+                    ix,
+                    Hit {
+                        ix,
+                        score: CONTENT * terms + order + bonus(e, ctx),
+                        why: Why::Look,
+                    },
+                );
+            }
+        }
+    }
+    let entries = idx.entries();
+    let mut all: Vec<Hit> = by_ix.into_values().collect();
+    all.sort_by_key(|h| {
+        (
+            std::cmp::Reverse(h.score),
+            std::cmp::Reverse(entries[h.ix].mtime),
+        )
+    });
+    all.truncate(limit);
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

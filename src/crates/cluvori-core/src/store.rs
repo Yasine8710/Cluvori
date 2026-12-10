@@ -421,9 +421,10 @@ impl Store {
 /// queries unless nothing else is left.
 const STOP: &[&str] = &[
     "the", "a", "an", "of", "with", "to", "in", "on", "for", "from", "that", "this", "is", "are",
-    "was", "about", "my", "and", "or", "it", "which", "where", "le", "la", "les", "de", "des",
-    "du", "un", "une", "et", "en", "pour", "avec", "que", "qui", "sur", "dans", "mon", "ma", "mes",
-    "au", "aux", "في", "من", "على", "الى", "عن", "مع", "هذه", "هذا", "التي", "الذي", "و",
+    "was", "about", "my", "and", "or", "it", "which", "where", "at", "by", "as", "be", "i", "me",
+    "le", "la", "les", "de", "des", "du", "un", "une", "et", "en", "pour", "avec", "que", "qui",
+    "sur", "dans", "mon", "ma", "mes", "au", "aux", "في", "من", "على", "الى", "عن", "مع", "هذه",
+    "هذا", "التي", "الذي", "و",
 ];
 
 /// `the 30 day notice` -> `"30"* AND "day"* AND "notice"*` (or joined with OR). None when no words.

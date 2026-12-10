@@ -181,6 +181,39 @@ def test_ai_failure_keeps_rows_and_says_why(browser, base):
     close_page(page)
 
 
+def pic(i, **kw):
+    r = {"path": rf"C:\u\Pictures\IMG_{i}.jpg", "name": f"IMG_{i}.jpg", "place": "Pictures", "ext": "jpg",
+         "size": 2_000_000, "mtime": NOW, "why": "look", "cloud": False, "snippet": None,
+         "caption": None, "visual": True}
+    r.update(kw)
+    return r
+
+
+def test_pictures_show_as_a_grid_with_thumbnails_and_captions(browser, base):
+    rows = [pic(1, caption="A grey cat sleeping on a red sofa."), pic(2), pic(3), ROWS[0]]
+    tiny = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
+    page = open_page(browser, base, "search.html", {
+        "search": found(rows), "icons": {}, "thumbs": {rows[0]["path"]: tiny},
+    })
+    page.fill("#q", "cat sofa")
+    page.wait_for_selector(".results.grid")
+    page.wait_for_selector(".icon.thumb")
+    assert calls(page, "thumbs")[0]["paths"] == [r["path"] for r in rows[:3]], "only pictures"
+    cap = page.locator(".row").first.locator(".caption")
+    assert cap.locator("mark").all_inner_texts() == ["cat", "sofa"]
+    page.keyboard.press("ArrowRight")
+    assert page.locator(".row").nth(1).get_attribute("aria-selected") == "true"
+    close_page(page)
+
+
+def test_mostly_documents_stay_a_list(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found([pic(1)] + ROWS), "icons": {}, "thumbs": {}})
+    page.fill("#q", "x")
+    page.wait_for_selector(".row")
+    assert not page.locator(".results.grid").count()
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_typing_searches_and_marks_the_match,
@@ -194,4 +227,6 @@ if __name__ == "__main__":
         test_enter_on_a_fresh_description_asks_instead_of_opening,
         test_plain_names_never_ask,
         test_ai_failure_keeps_rows_and_says_why,
+        test_pictures_show_as_a_grid_with_thumbnails_and_captions,
+        test_mostly_documents_stay_a_list,
     ])
