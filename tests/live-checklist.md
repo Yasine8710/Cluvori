@@ -42,3 +42,4 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 
 ## M5 Launch
 - [ ] #21 Settings > General: pick each preset and try it; Record… then Ctrl+Shift+F works; Alt+Tab is refused; Off: only the tray opens search. Start with Windows survives a restart. Folders: add D:\something, search finds its files within seconds; remove it, they go. Never look in: add a folder name, its files disappear after the rescan. Your data: Delete index (two clicks) then search still works after rebuilding.
+- [ ] #22 Fresh Windows user (or delete %LocalAppData%\Cluvori): Welcome opens once; skip key and photos; tap Ctrl twice on the last step: the bar opens and the box says it works; Start searching closes the window; first name search within a minute of install. Welcome does not show on the next start.

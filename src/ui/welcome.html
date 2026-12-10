@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Welcome to Cluvori</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/settings.css">
+  <link rel="stylesheet" href="css/welcome.css">
+</head>
+<body>
+  <main class="welcome">
+    <section class="step" data-step="0">
+      <picture class="hero">
+        <source srcset="img/owl.png" media="(prefers-reduced-motion: reduce)">
+        <img src="img/cluvori.gif" alt="Cluvori, an owl detective with a magnifying glass">
+      </picture>
+      <h1>Find any file from what you remember.</h1>
+      <ul class="ways">
+        <li><strong>Part of its name</strong> <span>budget 2025</span></li>
+        <li><strong>What it says</strong> <span>the contract with the 30 day notice</span></li>
+        <li><strong>What it shows</strong> <span>photo of a cat on a red sofa</span></li>
+      </ul>
+      <p class="hint">Your files stay on this PC. <span id="w-reading" role="status" aria-live="polite"></span></p>
+    </section>
+
+    <section class="step" data-step="1" hidden>
+      <h1>Search by describing</h1>
+      <p class="lead">With a free Gemini key you can type sentences like <q>the pdf from last March</q>. Only your sentence, today's date and your language are sent. Skip this if you like: name and text search work without it.</p>
+      <div class="card">
+        <ol class="steps">
+          <li><button type="button" class="link" id="w-get-key">Get a free key</button> from Google AI Studio.</li>
+          <li>Paste it here.</li>
+        </ol>
+        <div class="row-input">
+          <input id="w-key" type="password" autocomplete="off" spellcheck="false" aria-label="Gemini key" placeholder="Paste your key">
+          <button type="button" id="w-key-save" class="primary">Check and save</button>
+        </div>
+        <p id="w-key-msg" class="msg" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="step" data-step="2" hidden>
+      <h1>Find photos by what they show</h1>
+      <p class="lead">Optional. Off unless you turn it on.</p>
+      <div class="card consent">
+        <p>Cluvori sends a small copy of each photo (512 px, without location or camera data) to Google Gemini once, and keeps only the text description on this PC.</p>
+        <p class="warn">With a free Gemini key, Google may use what you send to improve its products, and people at Google may look at it. Use a paid key, or leave this off, for photos you want kept private.</p>
+        <p>Never sent: file names, folder names, paths, location, the original file.</p>
+        <p id="w-look-estimate"></p>
+        <div class="buttons">
+          <button type="button" id="w-look-on">Turn on</button>
+        </div>
+        <p id="w-look-msg" class="msg" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="step" data-step="3" hidden>
+      <h1>Press <kbd>Ctrl</kbd> twice</h1>
+      <p class="lead">From anywhere, tap <kbd>Ctrl</kbd> two times quickly and the search bar opens.</p>
+      <div class="card try" id="w-try">
+        <p id="w-try-text">Try it now.</p>
+      </div>
+      <p><button type="button" class="link" id="w-change">Use another shortcut</button></p>
+      <label class="switch"><input type="checkbox" id="w-autostart" checked> <span>Start Cluvori with Windows</span></label>
+    </section>
+
+    <footer class="nav-buttons">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <button type="button" id="w-back">Back</button>
+      <button type="button" id="w-next" class="primary">Next</button>
+    </footer>
+  </main>
+  <script src="lib/welcome.js"></script>
+</body>
+</html>

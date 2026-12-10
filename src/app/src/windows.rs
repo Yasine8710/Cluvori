@@ -54,6 +54,8 @@ pub fn show_search(app: &AppHandle) {
     let _ = win.show();
     let _ = win.set_focus();
     let _ = tauri::Emitter::emit(&win, "search-open", ());
+    // The welcome window's "try it" box listens for this.
+    let _ = tauri::Emitter::emit(app, "search-opened", ());
     app.state::<crate::AppState>()
         .log
         .event("open", &[("ms", t.elapsed().as_millis() as i64)]);
@@ -107,4 +109,47 @@ pub async fn pick_folder(app: AppHandle) -> Option<String> {
             .ok()
             .flatten()?;
     picked.into_path().ok().map(|p| p.display().to_string())
+}
+
+pub const WELCOME: &str = "welcome";
+
+/// The first-start window (spec 4.1), shown once.
+pub fn open_welcome(app: &AppHandle) {
+    if app.get_webview_window(WELCOME).is_some() {
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(app, WELCOME, WebviewUrl::App("welcome.html".into()))
+        .title("Welcome to Cluvori")
+        .inner_size(680.0, 640.0)
+        .resizable(false)
+        .center()
+        .build();
+}
+
+#[tauri::command]
+pub fn open_settings_at(app: AppHandle, section: String) {
+    let known = ["general", "folders", "describe", "photos", "data", "about"];
+    if known.contains(&section.as_str()) {
+        open_settings(&app, &section);
+    }
+}
+
+/// Onboarding finished: remember it, set start with Windows, close the window.
+#[tauri::command]
+pub fn onboarding_done(app: AppHandle, start_with_windows: bool) {
+    let state = app.state::<crate::AppState>();
+    {
+        let mut s = crate::lock(&state.settings);
+        s.onboarded = true;
+        if cluvori_win::autostart::set(start_with_windows).is_ok() {
+            s.start_with_windows = start_with_windows;
+        }
+        let _ = s.save(&crate::settings_path());
+    }
+    state
+        .log
+        .event("onboarded", &[("autostart", start_with_windows as i64)]);
+    if let Some(w) = app.get_webview_window(WELCOME) {
+        let _ = w.close();
+    }
 }
