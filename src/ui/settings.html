@@ -21,10 +21,40 @@
     <main class="panels">
       <section id="general" class="panel" hidden>
         <h1>General</h1>
+        <div class="card">
+          <h2 id="sc-title">Open the search bar</h2>
+          <p id="sc-problem" class="msg bad" role="alert"></p>
+          <fieldset class="choices" aria-labelledby="sc-title">
+            <label><input type="radio" name="sc" value="double-ctrl"> Tap <kbd>Ctrl</kbd> twice <span class="hint">recommended</span></label>
+            <label><input type="radio" name="sc" value="double-shift"> Tap <kbd>Shift</kbd> twice</label>
+            <label><input type="radio" name="sc" value="double-alt"> Tap <kbd>Alt</kbd> twice</label>
+            <label><input type="radio" name="sc" value="combo"> My own shortcut: <strong id="sc-combo">none yet</strong>
+              <button type="button" id="sc-record">Record…</button></label>
+            <label><input type="radio" name="sc" value="off"> Off: open it from the tray icon</label>
+          </fieldset>
+          <p id="sc-msg" class="msg" role="status" aria-live="polite"></p>
+        </div>
+        <div class="card">
+          <label class="switch"><input type="checkbox" id="opt-fullscreen"> <span>Ignore the double tap while a full-screen game or video is in front</span></label>
+          <label class="switch"><input type="checkbox" id="opt-autostart"> <span>Start Cluvori with Windows</span></label>
+          <label class="switch"><input type="checkbox" id="opt-content"> <span>Read the text inside documents, so you can search what they say</span></label>
+        </div>
       </section>
 
       <section id="folders" class="panel" hidden>
         <h1>Folders</h1>
+        <p class="lead">Cluvori searches these folders and everything in them.</p>
+        <div class="card">
+          <ul id="folders-list" class="folders"></ul>
+          <button type="button" id="folders-add">Add a folder…</button>
+        </div>
+        <div class="card">
+          <h2>Never look in</h2>
+          <p class="hint">Folder or file names, one per line. Hidden and system files are always skipped.</p>
+          <textarea id="exclusions" rows="7" spellcheck="false" aria-label="Names to skip"></textarea>
+          <div class="buttons"><button type="button" id="exclusions-save" class="primary">Save</button></div>
+          <p id="exclusions-msg" class="msg" role="status" aria-live="polite"></p>
+        </div>
       </section>
 
       <section id="describe" class="panel" hidden>
@@ -97,10 +127,30 @@
 
       <section id="data" class="panel" hidden>
         <h1>Your data</h1>
+        <p class="lead">Everything Cluvori knows about your files stays on this PC, in one folder. File names, paths and the text of your documents never leave it.</p>
+        <div class="card">
+          <p id="data-counts"></p>
+          <div class="buttons wrap">
+            <button type="button" id="data-rescan">Rescan now</button>
+            <button type="button" id="data-folder">Open the data folder</button>
+            <button type="button" id="data-delete" class="danger">Delete index</button>
+          </div>
+          <p id="data-msg" class="msg" role="status" aria-live="polite"></p>
+        </div>
       </section>
 
       <section id="about" class="panel" hidden>
-        <h1>About Cluvori</h1>
+        <div class="about">
+          <img src="img/owl.png" alt="" class="about-owl">
+          <h1>Cluvori</h1>
+          <p class="lead">Find any file on your PC from what you remember.</p>
+          <p>Version <span id="about-version"></span> · Free and open source (MIT).</p>
+          <p><button type="button" class="link" id="about-repo">Source code and updates</button></p>
+          <div class="card teko">
+            <p><strong>by Teko.</strong> Cluvori is one feature of Teko, a desktop assistant in the works.</p>
+            <button type="button" class="link" id="about-teko">See Teko</button>
+          </div>
+        </div>
       </section>
     </main>
   </div>

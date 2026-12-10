@@ -128,6 +128,86 @@ def test_look_folders_add_and_remove(browser, base):
     close_page(page)
 
 
+GENERAL = {"shortcut": "double-ctrl", "ignore_fullscreen": True, "start_with_windows": False, "content_search": True,
+           "folders": [r"C:\u\Desktop", r"C:\u\Documents"], "exclusions": ["node_modules", ".git"],
+           "version": "0.1.0", "files": 22329, "documents": 1569, "described": 0}
+
+
+def with_general(**extra):
+    r = {"key_status": NO_KEY, "looks_info": info(key=False), "settings_get": GENERAL, "shortcut_status": {"value": "double-ctrl", "problem": None}}
+    r.update(extra)
+    return r
+
+
+def test_shortcut_presets_and_problem(browser, base):
+    page = open_page(browser, base, "settings.html#general", with_general(
+        shortcut_set={"echo": "value"},
+        shortcut_status={"value": "double-ctrl", "problem": "Listary also opens when you tap Ctrl twice. Tap Shift twice for Cluvori instead?"},
+    ))
+    page.wait_for_selector("input[value=double-ctrl]:checked")
+    assert "Listary" in page.inner_text("#sc-problem")
+    page.check("input[value=double-shift]")
+    page.wait_for_selector("#sc-msg.good")
+    assert calls(page, "shortcut_set") == [{"value": "double-shift"}]
+    close_page(page)
+
+
+def test_record_own_shortcut_and_refusal(browser, base):
+    page = open_page(browser, base, "settings.html#general", with_general(
+        shortcut_set={"reject": "Alt+Tab is needed for typing or by Windows. Choose another."},
+    ))
+    page.wait_for_selector("input[value=double-ctrl]:checked")
+    page.click("#sc-record")
+    page.keyboard.press("Control")  # modifiers alone are not a shortcut
+    assert calls(page, "shortcut_set") == []
+    page.keyboard.press("Control+Shift+KeyF")
+    page.wait_for_selector("#sc-msg.bad")
+    assert calls(page, "shortcut_set") == [{"value": "Ctrl+Shift+F"}]
+    assert "Choose another" in page.inner_text("#sc-msg")
+    assert page.is_checked("input[value=double-ctrl]"), "the old shortcut stays selected"
+    page.errors.clear()
+    close_page(page)
+
+
+def test_switches_folders_exclusions_and_data(browser, base):
+    page = open_page(browser, base, "settings.html#general", with_general(
+        settings_set=GENERAL, folders_set=GENERAL, exclusions_set=GENERAL, index_delete=GENERAL,
+        pick_folder=r"D:\Work",
+    ))
+    page.wait_for_selector("input[value=double-ctrl]:checked")
+    page.click("#opt-autostart")  # the stub answers 'off', so the box shows what the app says
+    assert calls(page, "settings_set") == [{"set": {"start_with_windows": True}}]
+    page.click("a[data-section=folders]")
+    page.wait_for_selector("#folders-list li")
+    page.click("#folders-list li >> nth=0 >> button")
+    assert calls(page, "folders_set")[0] == {"folders": [r"C:\u\Documents"]}
+    page.click("#folders-add")
+    page.wait_for_function("1")
+    assert calls(page, "folders_set")[-1]["folders"][-1] == r"D:\Work"
+    page.fill("#exclusions", "node_modules\n\n  Renders  \n")
+    page.click("#exclusions-save")
+    assert calls(page, "exclusions_set") == [{"exclusions": ["node_modules", "Renders"]}]
+    page.click("a[data-section=data]")
+    page.wait_for_selector("#data:not([hidden])")
+    want = page.evaluate("(1569).toLocaleString()")
+    assert want in page.inner_text("#data-counts")
+    page.click("#data-delete")
+    assert calls(page, "index_delete") == []
+    page.click("#data-delete")
+    assert len(calls(page, "index_delete")) == 1
+    close_page(page)
+
+
+def test_about_links_to_teko_and_repo(browser, base):
+    page = open_page(browser, base, "settings.html#about", with_general())
+    page.wait_for_function("1")
+    assert "by Teko" in page.inner_text("#about")
+    page.click("#about-teko")
+    page.click("#about-repo")
+    assert calls(page, "open_link") == [{"which": "teko"}, {"which": "repo"}]
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_nav_shows_one_section,
@@ -139,4 +219,8 @@ if __name__ == "__main__":
         test_no_key_points_to_describing,
         test_paused_at_the_daily_limit_says_so,
         test_look_folders_add_and_remove,
+        test_shortcut_presets_and_problem,
+        test_record_own_shortcut_and_refusal,
+        test_switches_folders_exclusions_and_data,
+        test_about_links_to_teko_and_repo,
     ])

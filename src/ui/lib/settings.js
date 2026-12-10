@@ -165,3 +165,163 @@ $("look-add").addEventListener("click", async () => {
 });
 listen("looks-progress", async () => renderLook(await invoke("looks_info")));
 invoke("looks_info").then((i) => i && renderLook(i));
+
+// ---------- general: shortcut (spec 4.4) and switches ----------
+
+let general = null;
+
+function renderGeneral(g) {
+  general = g;
+  const presets = ["double-ctrl", "double-shift", "double-alt", "off"];
+  const kind = presets.includes(g.shortcut) ? g.shortcut : "combo";
+  document.querySelectorAll("input[name=sc]").forEach((r) => (r.checked = r.value === kind));
+  if (kind === "combo") $("sc-combo").textContent = g.shortcut;
+  $("opt-fullscreen").checked = g.ignore_fullscreen;
+  $("opt-autostart").checked = g.start_with_windows;
+  $("opt-content").checked = g.content_search;
+  renderFolders($("folders-list"), g.folders, async (f) => renderGeneral(await invoke("folders_set", { folders: f })));
+  if (document.activeElement !== $("exclusions")) $("exclusions").value = g.exclusions.join("\n");
+  const n = (x) => Number(x || 0).toLocaleString();
+  $("data-counts").textContent = `${n(g.files)} files found by name · ${n(g.documents)} documents read · ${n(g.described)} photos and videos described.`;
+  $("about-version").textContent = g.version;
+}
+
+async function setShortcut(value) {
+  const msg = $("sc-msg");
+  try {
+    const v = await invoke("shortcut_set", { value });
+    msg.className = "msg good";
+    msg.textContent = v === "off" ? "Off. Use the tray icon to search." : "Saved.";
+    general.shortcut = v;
+    renderGeneral(general);
+  } catch (e) {
+    msg.className = "msg bad";
+    msg.textContent = String(e);
+    renderGeneral(general);
+  }
+}
+
+document.querySelectorAll("input[name=sc]").forEach((r) =>
+  r.addEventListener("change", () => {
+    if (r.value === "combo") {
+      if (/\+/.test($("sc-combo").textContent)) setShortcut($("sc-combo").textContent);
+      else startRecording();
+    } else setShortcut(r.value);
+  }),
+);
+
+/** Turns a keydown into "Ctrl+Shift+F"; null while only modifiers are held. */
+function comboOf(e) {
+  const mods = ["Control", "Shift", "Alt", "Meta", "AltGraph"];
+  if (mods.includes(e.key)) return null;
+  let key = e.key;
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+  else if (/^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+  else if (key === " ") key = "Space";
+  else if (key.startsWith("Arrow")) key = key.slice(5);
+  const parts = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Win");
+  parts.push(key.length === 1 ? key.toUpperCase() : key);
+  return parts.join("+");
+}
+
+let recording = false;
+function startRecording() {
+  recording = true;
+  $("sc-record").textContent = "Press the keys…";
+  $("sc-record").classList.add("recording");
+  $("sc-msg").className = "msg";
+  $("sc-msg").textContent = "Press the shortcut you want, or Esc to cancel.";
+}
+function stopRecording() {
+  recording = false;
+  $("sc-record").textContent = "Record…";
+  $("sc-record").classList.remove("recording");
+}
+$("sc-record").addEventListener("click", (e) => {
+  e.preventDefault();
+  startRecording();
+});
+document.addEventListener("keydown", (e) => {
+  if (!recording) return;
+  e.preventDefault();
+  if (e.key === "Escape") {
+    stopRecording();
+    $("sc-msg").textContent = "";
+    renderGeneral(general);
+    return;
+  }
+  const combo = comboOf(e);
+  if (!combo) return;
+  stopRecording();
+  $("sc-combo").textContent = combo;
+  setShortcut(combo);
+});
+
+async function setSwitch(name, value) {
+  try {
+    renderGeneral(await invoke("settings_set", { set: { [name]: value } }));
+  } catch (e) {
+    $("sc-msg").className = "msg bad";
+    $("sc-msg").textContent = String(e);
+    renderGeneral(general);
+  }
+}
+$("opt-fullscreen").addEventListener("change", (e) => setSwitch("ignore_fullscreen", e.target.checked));
+$("opt-autostart").addEventListener("change", (e) => setSwitch("start_with_windows", e.target.checked));
+$("opt-content").addEventListener("change", (e) => setSwitch("content_search", e.target.checked));
+
+// ---------- folders ----------
+
+$("folders-add").addEventListener("click", async () => {
+  const f = await invoke("pick_folder");
+  if (f && general && !general.folders.includes(f)) renderGeneral(await invoke("folders_set", { folders: [...general.folders, f] }));
+});
+$("exclusions-save").addEventListener("click", async () => {
+  const list = $("exclusions").value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  renderGeneral(await invoke("exclusions_set", { exclusions: list }));
+  $("exclusions-msg").className = "msg good";
+  $("exclusions-msg").textContent = "Saved. Cluvori is reading your folders again.";
+});
+
+// ---------- your data ----------
+
+let deleteArmed = false;
+$("data-rescan").addEventListener("click", async () => {
+  await invoke("rescan_now");
+  $("data-msg").className = "msg good";
+  $("data-msg").textContent = "Reading your folders again.";
+});
+$("data-folder").addEventListener("click", () => invoke("open_data_folder"));
+$("data-delete").addEventListener("click", async () => {
+  if (!deleteArmed) {
+    deleteArmed = true;
+    $("data-delete").textContent = "Click again to delete";
+    setTimeout(() => {
+      deleteArmed = false;
+      $("data-delete").textContent = "Delete index";
+    }, 4000);
+    return;
+  }
+  deleteArmed = false;
+  $("data-delete").textContent = "Delete index";
+  renderGeneral(await invoke("index_delete"));
+  $("data-msg").className = "msg good";
+  $("data-msg").textContent = "Deleted. Cluvori is building it again from your files.";
+});
+
+// ---------- about ----------
+
+$("about-repo").addEventListener("click", () => invoke("open_link", { which: "repo" }));
+$("about-teko").addEventListener("click", () => invoke("open_link", { which: "teko" }));
+
+async function loadGeneral() {
+  const g = await invoke("settings_get");
+  if (g) renderGeneral(g);
+  const st = await invoke("shortcut_status");
+  if (st && st.problem) $("sc-problem").textContent = st.problem;
+}
+loadGeneral();
