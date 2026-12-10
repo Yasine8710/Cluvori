@@ -24,6 +24,22 @@ pub struct Known {
     pub size: u64,
     pub mtime: i64,
     pub content_state: i64,
+    pub look_state: i64,
+}
+
+/// Described (look mode).
+pub const LOOK_OK: i64 = 1;
+/// No thumbnail could be made (no codec): not sent, not retried until the file changes.
+pub const LOOK_NONE: i64 = 2;
+
+/// A stored picture description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookRow {
+    pub caption: String,
+    pub tags: Vec<String>,
+    pub text_in_image: String,
+    pub kind: String,
+    pub model: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,7 +106,7 @@ impl Store {
     pub fn known(&self) -> rusqlite::Result<HashMap<String, Known>> {
         let mut st = self
             .db
-            .prepare("SELECT id, path, size, mtime, content_state FROM files")?;
+            .prepare("SELECT id, path, size, mtime, content_state, look_state FROM files")?;
         let rows = st.query_map([], |r| {
             Ok((
                 r.get::<_, String>(1)?.to_lowercase(),
@@ -99,6 +115,7 @@ impl Store {
                     size: r.get::<_, i64>(2)? as u64,
                     mtime: r.get(3)?,
                     content_state: r.get(4)?,
+                    look_state: r.get(5)?,
                 },
             ))
         })?;
@@ -107,8 +124,14 @@ impl Store {
 
     fn file_id(&self, path: &str, size: u64, mtime: i64) -> rusqlite::Result<i64> {
         self.db.execute(
+            // A changed file must be read and described again by both jobs.
             "INSERT INTO files(path, size, mtime) VALUES(?1, ?2, ?3)
-             ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime",
+             ON CONFLICT(path) DO UPDATE SET
+               content_state = CASE WHEN size != excluded.size OR mtime != excluded.mtime
+                                    THEN 0 ELSE content_state END,
+               look_state = CASE WHEN size != excluded.size OR mtime != excluded.mtime
+                                 THEN 0 ELSE look_state END,
+               size = excluded.size, mtime = excluded.mtime",
             params![path, size as i64, mtime],
         )?;
         self.db
@@ -147,6 +170,128 @@ impl Store {
             params![id, state],
         )?;
         Ok(())
+    }
+
+    /// Stores (or replaces) a picture's description; `None`: no thumbnail could be made.
+    pub fn put_look(
+        &self,
+        path: &str,
+        size: u64,
+        mtime: i64,
+        look: Option<&LookRow>,
+        now: i64,
+    ) -> rusqlite::Result<()> {
+        let id = self.file_id(path, size, mtime)?;
+        self.db
+            .execute("DELETE FROM looks_fts WHERE rowid = ?1", [id])?;
+        self.db
+            .execute("DELETE FROM looks WHERE file_id = ?1", [id])?;
+        let state = match look {
+            Some(l) => {
+                let tags = l.tags.join(" ");
+                self.db.execute(
+                    "INSERT INTO looks(file_id, caption, tags, text_in_image, kind, model, described_at)
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![id, l.caption, tags, l.text_in_image, l.kind, l.model, now],
+                )?;
+                let folded = fold(&format!(
+                    "{} {} {} {}",
+                    l.caption, tags, l.text_in_image, l.kind
+                ));
+                self.db.execute(
+                    "INSERT INTO looks_fts(rowid, folded) VALUES(?1, ?2)",
+                    params![id, folded],
+                )?;
+                LOOK_OK
+            }
+            None => LOOK_NONE,
+        };
+        self.db.execute(
+            "UPDATE files SET look_state = ?2 WHERE id = ?1",
+            params![id, state],
+        )?;
+        Ok(())
+    }
+
+    /// Pictures whose description holds the words (all first, then any), best first.
+    pub fn search_looks(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<ContentHit>> {
+        let run = |m: &str| -> rusqlite::Result<Vec<ContentHit>> {
+            let mut st = self.db.prepare(
+                "SELECT f.path, bm25(looks_fts) AS r FROM looks_fts
+                 JOIN files f ON f.id = looks_fts.rowid
+                 WHERE looks_fts MATCH ?1 ORDER BY r LIMIT ?2",
+            )?;
+            let rows = st.query_map(params![m, limit as i64], |r| {
+                Ok(ContentHit {
+                    path: r.get(0)?,
+                    rank: r.get(1)?,
+                })
+            })?;
+            rows.collect()
+        };
+        let Some(all) = match_expr(query, " AND ") else {
+            return Ok(Vec::new());
+        };
+        let mut hits = run(&all)?;
+        if hits.len() < 5 {
+            if let Some(any) = match_expr(query, " OR ") {
+                for h in run(&any)? {
+                    if hits.len() < limit && !hits.iter().any(|x| x.path == h.path) {
+                        hits.push(h);
+                    }
+                }
+            }
+        }
+        Ok(hits)
+    }
+
+    /// The description shown under a picture result.
+    pub fn caption(&self, path: &str) -> rusqlite::Result<Option<String>> {
+        self.db
+            .query_row(
+                "SELECT l.caption FROM looks l JOIN files f ON f.id = l.file_id WHERE f.path = ?1",
+                [path],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// Requests and tokens used on `day` (YYYY-MM-DD, Pacific time like the API's reset).
+    pub fn quota(&self, day: &str) -> rusqlite::Result<(i64, i64)> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT requests, tokens FROM quota WHERE day = ?1",
+                [day],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .unwrap_or((0, 0)))
+    }
+
+    pub fn add_quota(&self, day: &str, requests: i64, tokens: i64) -> rusqlite::Result<()> {
+        self.db.execute(
+            "INSERT INTO quota(day, requests, tokens) VALUES(?1, ?2, ?3)
+             ON CONFLICT(day) DO UPDATE SET requests = requests + ?2, tokens = tokens + ?3",
+            params![day, requests, tokens],
+        )?;
+        Ok(())
+    }
+
+    /// Numbers for Settings: described, could not be described.
+    pub fn look_counts(&self) -> rusqlite::Result<(i64, i64)> {
+        self.db.query_row(
+            "SELECT COALESCE(SUM(look_state = 1), 0), COALESCE(SUM(look_state = 2), 0) FROM files",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }
+
+    /// Settings > Delete descriptions (spec 7.2).
+    pub fn clear_looks(&self) -> rusqlite::Result<()> {
+        self.db.execute_batch(
+            "DELETE FROM looks_fts; DELETE FROM looks; UPDATE files SET look_state = 0;",
+        )
     }
 
     /// Forgets a file: its row, text and description.
@@ -419,6 +564,67 @@ mod tests {
         let fast = snippet_fast(&fold(&raw), &raw, "preavis").unwrap();
         assert_eq!(fast, snippet_of(&raw, "preavis").unwrap());
         assert!(fast.contains("PRÉAVIS"), "{fast}");
+    }
+
+    #[test]
+    fn looks_are_stored_searched_and_cleared() {
+        let s = Store::in_memory().unwrap();
+        let cat = LookRow {
+            caption: "A grey cat sleeping on a red sofa.".into(),
+            tags: vec!["cat".into(), "sofa".into(), "red".into()],
+            text_in_image: String::new(),
+            kind: "photo".into(),
+            model: "m".into(),
+        };
+        s.put_look(r"C:\p\IMG_1.jpg", 1, 1, Some(&cat), 5).unwrap();
+        s.put_look(r"C:\p\IMG_2.heic", 1, 1, None, 5).unwrap();
+        assert_eq!(
+            s.search_looks("cat on a red sofa", 10).unwrap()[0].path,
+            r"C:\p\IMG_1.jpg"
+        );
+        assert_eq!(
+            s.search_looks("sleeping cats", 10).unwrap().len(),
+            1,
+            "any-word fallback"
+        );
+        assert_eq!(s.look_counts().unwrap(), (1, 1));
+        assert_eq!(
+            s.caption(r"C:\p\IMG_1.jpg").unwrap().as_deref(),
+            Some(cat.caption.as_str())
+        );
+        s.clear_looks().unwrap();
+        assert!(s.search_looks("cat", 10).unwrap().is_empty());
+        assert_eq!(s.look_counts().unwrap(), (0, 0));
+    }
+
+    #[test]
+    fn a_changed_file_must_be_read_and_described_again() {
+        let s = Store::in_memory().unwrap();
+        let p = r"C:\p\scan.png";
+        s.put_text(p, 1, 1, Some("old")).unwrap();
+        let look = LookRow {
+            caption: "x".into(),
+            tags: vec![],
+            text_in_image: String::new(),
+            kind: "photo".into(),
+            model: "m".into(),
+        };
+        s.put_look(p, 1, 1, Some(&look), 1).unwrap();
+        let k = &s.known().unwrap()[&p.to_lowercase()];
+        assert_eq!((k.content_state, k.look_state), (CONTENT_OK, LOOK_OK));
+        // Same file, new size: the look job saw it first; text must be read again too.
+        s.put_look(p, 2, 2, Some(&look), 2).unwrap();
+        let k = &s.known().unwrap()[&p.to_lowercase()];
+        assert_eq!((k.content_state, k.look_state), (0, LOOK_OK));
+    }
+
+    #[test]
+    fn quota_adds_up_per_day() {
+        let s = Store::in_memory().unwrap();
+        s.add_quota("2026-12-10", 1, 900).unwrap();
+        s.add_quota("2026-12-10", 1, 1100).unwrap();
+        assert_eq!(s.quota("2026-12-10").unwrap(), (2, 2000));
+        assert_eq!(s.quota("2026-12-11").unwrap(), (0, 0));
     }
 
     #[test]

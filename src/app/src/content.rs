@@ -145,12 +145,19 @@ fn pass(app: &AppHandle) {
         let Some(store) = guard.as_ref() else { return };
         store.known().unwrap_or_default()
     };
-    // Files gone from the list (deleted, excluded, folder removed) are forgotten.
-    let wanted: std::collections::HashSet<String> =
-        want.iter().map(|w| w.0.to_lowercase()).collect();
+    // Files gone from the name list (deleted, excluded, folder removed) are forgotten, with
+    // their text and description. Pictures stay: the look job owns them.
+    let listed: std::collections::HashSet<String> = match state.names.index.read() {
+        Ok(idx) => idx
+            .entries()
+            .iter()
+            .map(|e| e.path.to_lowercase())
+            .collect(),
+        Err(_) => return,
+    };
     let gone: Vec<String> = known
         .keys()
-        .filter(|k| !wanted.contains(*k))
+        .filter(|k| !listed.contains(*k))
         .cloned()
         .collect();
     let todo: Vec<_> = want

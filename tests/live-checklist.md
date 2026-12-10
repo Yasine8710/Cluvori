@@ -35,3 +35,4 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 
 ## M4 Looks
 - [ ] #17 A phone photo with location (jpg or heic): its thumbnail (debug dump) has no EXIF; HEIC works if the HEIF extension is installed, else it is skipped and counted. (Owner PC 2026-12-10: png 60/60 thumbnails 36 ms, mp4 35/36 264 ms, about 25 KB each.)
+- [ ] #18 Look mode on with a free key: Pictures get described in the background (log `look_pass described=... requests=...`), at most one request every 12 s; at the daily limit the status says paused until tomorrow and no further requests go out. Turn look mode off mid-run: the log shows no request after that.

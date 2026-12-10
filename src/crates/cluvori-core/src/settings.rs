@@ -41,6 +41,10 @@ pub struct Settings {
     /// Look mode: photos described by Gemini (spec 7.2). Off until the person agrees.
     pub look_enabled: bool,
     pub look_folders: Vec<String>,
+    /// Pictures per request (issue #15 measures the best size).
+    pub look_batch: usize,
+    /// Most look requests a day, leaving room in the free limit for described searches.
+    pub look_daily_cap: i64,
     pub model: String,
     /// "Listary uses the same keys" was shown once.
     pub listary_warned: bool,
@@ -59,6 +63,8 @@ impl Default for Settings {
             content_search: true,
             look_enabled: false,
             look_folders: Vec::new(),
+            look_batch: 8,
+            look_daily_cap: 100,
             model: crate::DEFAULT_MODEL.into(),
             listary_warned: false,
         }
