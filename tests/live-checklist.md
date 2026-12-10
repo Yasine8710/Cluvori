@@ -18,3 +18,6 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 ## M1 Names
 - [ ] #6 First start: log line `walk files=... ms=...` under 2000 ms (owner PC 2026-12-10: 22,329 files, 608-696 ms cold, 197 ms warm).
 - [ ] #6 OneDrive online-only file is found by name and not downloaded.
+- [ ] #8 Rows show Windows file icons; Enter opens; Ctrl+Enter opens Explorer with the file selected; Ctrl+C copies the path.
+- [ ] #8 Drag a result into a mail draft or a chat: the file is attached.
+- [ ] #8 Empty bar shows recent files.

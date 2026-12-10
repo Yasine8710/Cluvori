@@ -1,21 +1,274 @@
-// The search bar (spec 4.2). Backend calls go through window.__TAURI__.
+// The search bar (spec 4.2, 4.3; issue #8). Backend calls go through window.__TAURI__.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
-const q = document.getElementById("q");
 
-function hide() {
-  invoke("search_hide");
+const q = document.getElementById("q");
+const list = document.getElementById("results");
+const status = document.getElementById("status");
+const bar = document.getElementById("bar");
+
+let rows = [];
+let sel = 0;
+let seq = 0;
+let found = null;
+const icons = {};
+
+// ---------- text helpers ----------
+
+/** Lower case, accents and marks removed, char by char, with a map back to the original index. */
+function foldMap(s) {
+  let out = "";
+  const map = [];
+  [...s].forEach((c, i) => {
+    const f = c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    for (const _ of f) map.push(i);
+    out += f;
+  });
+  return { out, map, chars: [...s] };
 }
+
+function words(s) {
+  return foldMap(s).out.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/** The name with the typed words marked. Built with DOM nodes, never innerHTML. */
+function marked(name, query) {
+  const { out, map, chars } = foldMap(name);
+  const on = new Array(chars.length).fill(false);
+  for (const w of words(query)) {
+    let at = out.indexOf(w);
+    while (at !== -1) {
+      for (let k = at; k < at + w.length; k++) on[map[k]] = true;
+      at = out.indexOf(w, at + w.length);
+    }
+  }
+  const frag = document.createDocumentFragment();
+  let buf = "";
+  let cur = false;
+  const flush = () => {
+    if (!buf) return;
+    if (cur) {
+      const m = document.createElement("mark");
+      m.textContent = buf;
+      frag.append(m);
+    } else frag.append(buf);
+    buf = "";
+  };
+  chars.forEach((c, i) => {
+    if (on[i] !== cur) {
+      flush();
+      cur = on[i];
+    }
+    buf += c;
+  });
+  flush();
+  return frag;
+}
+
+function size(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(1)} GB`;
+}
+
+function when(secs) {
+  const d = new Date(secs * 1000);
+  const now = new Date();
+  const days = Math.floor((now - d) / 86400000);
+  if (d.toDateString() === now.toDateString()) return "Today";
+  if (days <= 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  const opts = d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" };
+  return d.toLocaleDateString(undefined, opts);
+}
+
+const WHY = {
+  name: "Name matches",
+  folder: "Found by its folder",
+  typo: "Close to what you typed",
+  recent: "Recent",
+};
+
+// ---------- rendering ----------
+
+function render() {
+  list.replaceChildren();
+  rows.forEach((r, i) => {
+    const li = document.createElement("li");
+    li.className = "row";
+    li.id = `r${i}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(i === sel));
+    li.draggable = true;
+    li.dataset.i = i;
+
+    const img = document.createElement("img");
+    img.className = "icon";
+    img.alt = "";
+    if (icons[r.ext]) img.src = icons[r.ext];
+
+    const text = document.createElement("div");
+    text.className = "text";
+    const name = document.createElement("div");
+    name.className = "name";
+    name.append(marked(r.name, q.value));
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = r.place;
+    text.append(name, meta);
+
+    const side = document.createElement("div");
+    side.className = "side";
+    side.textContent = `${when(r.mtime)} · ${size(r.size)}`;
+
+    li.append(img, text, side);
+    if (i === sel) {
+      const why = document.createElement("div");
+      why.className = "why";
+      why.textContent = r.cloud ? `${WHY[r.why] || ""} · Online only` : WHY[r.why] || "";
+      text.append(why);
+    }
+    list.append(li);
+  });
+  q.setAttribute("aria-activedescendant", rows.length ? `r${sel}` : "");
+  document.getElementById(`r${sel}`)?.scrollIntoView({ block: "nearest" });
+  renderStatus();
+  fit();
+}
+
+function renderStatus() {
+  status.replaceChildren();
+  if (!found) return;
+  const line = document.createElement("span");
+  if (found.scanning && found.files) {
+    line.textContent = found.about
+      ? `Reading files, ${found.files.toLocaleString()} of about ${found.about.toLocaleString()}`
+      : `Reading files, ${found.files.toLocaleString()} so far`;
+  } else if (found.scanning) {
+    line.textContent = "Reading your files…";
+  } else if (!rows.length && q.value.trim()) {
+    line.textContent = "Nothing found. Check the spelling, or describe the file in a few words.";
+  } else if (found.recent && rows.length) {
+    line.textContent = "Recent files";
+  } else if (rows.length) {
+    line.textContent = "Enter open · Ctrl+Enter show in folder · Ctrl+C copy path";
+  }
+  status.append(line);
+}
+
+async function loadIcons() {
+  const missing = [...new Set(rows.map((r) => r.ext))].filter((e) => !(e in icons));
+  if (!missing.length) return;
+  Object.assign(icons, await invoke("icons", { exts: missing }));
+  list.querySelectorAll(".row").forEach((li) => {
+    const r = rows[li.dataset.i];
+    const img = li.querySelector("img");
+    if (r && icons[r.ext] && !img.src) img.src = icons[r.ext];
+  });
+}
+
+let lastH = 0;
+function fit() {
+  const h = Math.ceil(bar.getBoundingClientRect().height) + 20;
+  if (h !== lastH) {
+    lastH = h;
+    invoke("search_resize", { height: h });
+  }
+}
+
+// ---------- actions ----------
+
+async function run() {
+  const mine = ++seq;
+  const res = await invoke("search", { text: q.value });
+  if (mine !== seq || !res) return; // a newer keystroke won
+  found = res;
+  rows = res.rows || [];
+  sel = 0;
+  render();
+  loadIcons();
+}
+
+async function act(action, i = sel) {
+  const r = rows[i];
+  if (!r) return;
+  try {
+    await invoke("result_act", { path: r.path, action });
+    if (action !== "copy") invoke("search_hide");
+    else flash("Path copied");
+  } catch (e) {
+    if (e === "gone") {
+      rows.splice(i, 1);
+      sel = Math.min(sel, Math.max(0, rows.length - 1));
+      render();
+      flash("That file was moved or deleted.");
+    }
+  }
+}
+
+function flash(text) {
+  status.replaceChildren(Object.assign(document.createElement("span"), { textContent: text, className: "flash" }));
+}
+
+function move(by) {
+  if (!rows.length) return;
+  sel = (sel + by + rows.length) % rows.length;
+  render();
+}
+
+q.addEventListener("input", run);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
-    hide();
+    invoke("search_hide");
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    move(1);
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    move(-1);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    act(e.ctrlKey ? "reveal" : "open");
+  } else if (e.key.toLowerCase() === "c" && e.ctrlKey && q.selectionStart === q.selectionEnd) {
+    // With text selected in the box, Ctrl+C copies that text as usual.
+    e.preventDefault();
+    act("copy");
   }
+});
+
+list.addEventListener("click", (e) => {
+  const li = e.target.closest(".row");
+  if (!li) return;
+  sel = Number(li.dataset.i);
+  render();
+  q.focus();
+});
+list.addEventListener("dblclick", (e) => {
+  const li = e.target.closest(".row");
+  if (li) act("open", Number(li.dataset.i));
+});
+list.addEventListener("dragstart", (e) => {
+  const li = e.target.closest(".row");
+  if (!li) return;
+  e.preventDefault();
+  invoke("drag_out", { path: rows[li.dataset.i].path });
 });
 
 listen("search-open", () => {
   q.focus();
   q.select();
+  run();
 });
+listen("names-progress", (ev) => {
+  if (!found) return;
+  Object.assign(found, ev.payload);
+  if (!ev.payload.scanning) run();
+  else renderStatus();
+});
+
+new ResizeObserver(fit).observe(bar);
 q.focus();
+run();

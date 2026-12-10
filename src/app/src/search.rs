@@ -1,0 +1,285 @@
+//! The search command and what can be done with a result (spec 4.2; issues #7, #8).
+
+use crate::{lock, AppState};
+use base64::Engine;
+use cluvori_core::names::Entry;
+use cluvori_core::rank::{self, Ctx, Why};
+use cluvori_win::{folders, shell};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Instant;
+use tauri::{AppHandle, Manager};
+
+const LIMIT: usize = 50;
+const RECENT: usize = 12;
+
+#[derive(Default)]
+pub struct Results {
+    /// Paths of the rows on screen: open, reveal, copy and drag accept only these.
+    pub shown: Mutex<HashSet<String>>,
+    /// Times each file was opened from Cluvori (ranking boost), kept in opened.json.
+    pub opened: Mutex<HashMap<String, u32>>,
+    pub icons: Mutex<HashMap<String, String>>,
+}
+
+impl Results {
+    pub fn load() -> Self {
+        let opened = std::fs::read_to_string(opened_path())
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        Self {
+            opened: Mutex::new(opened),
+            ..Default::default()
+        }
+    }
+}
+
+fn opened_path() -> PathBuf {
+    folders::data_dir().join("opened.json")
+}
+
+#[derive(Serialize, Clone)]
+pub struct Row {
+    pub path: String,
+    pub name: String,
+    /// "Documents › Invoices"
+    pub place: String,
+    pub ext: String,
+    pub size: u64,
+    pub mtime: i64,
+    pub why: Why,
+    pub cloud: bool,
+}
+
+#[derive(Serialize)]
+pub struct Found {
+    pub rows: Vec<Row>,
+    pub ms: u64,
+    pub recent: bool,
+    pub scanning: bool,
+    pub files: usize,
+    pub about: usize,
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Desktop, Downloads and Documents first; Pictures and Videos next; others after.
+fn priors(folders: &[String]) -> Vec<i32> {
+    folders
+        .iter()
+        .map(|f| {
+            let last = Path::new(f)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            match last.as_str() {
+                "desktop" | "downloads" | "documents" => 3,
+                "pictures" | "videos" => 2,
+                _ => 1,
+            }
+        })
+        .collect()
+}
+
+/// Where a file lives, said simply: the searched folder's name, then the folders below it.
+fn place(e: &Entry, roots: &[String]) -> String {
+    let dir = Path::new(&e.path).parent().unwrap_or(Path::new(""));
+    let Some(root) = roots.get(e.root as usize).map(Path::new) else {
+        return dir.display().to_string();
+    };
+    let mut parts: Vec<String> = root
+        .file_name()
+        .map(|n| vec![n.to_string_lossy().to_string()])
+        .unwrap_or_default();
+    if let Ok(rel) = dir.strip_prefix(root) {
+        parts.extend(rel.iter().map(|c| c.to_string_lossy().to_string()));
+    }
+    parts.join(" › ")
+}
+
+pub fn row(e: &Entry, why: Why, roots: &[String]) -> Row {
+    Row {
+        path: e.path.clone(),
+        name: e.name.clone(),
+        place: place(e, roots),
+        ext: e.ext.clone(),
+        size: e.size,
+        mtime: e.mtime,
+        why,
+        cloud: e.cloud,
+    }
+}
+
+#[tauri::command]
+pub fn search(app: AppHandle, text: String) -> Found {
+    let t = Instant::now();
+    let state = app.state::<AppState>();
+    let text: String = text.chars().take(300).collect();
+    let roots = lock(&state.settings).folders.clone();
+    let pri = priors(&roots);
+    let opened = lock(&state.results.opened).clone();
+    let opened_fn = |p: &str| opened.get(p).copied().unwrap_or(0);
+    let ctx = Ctx {
+        now: now(),
+        priors: &pri,
+        opened: &opened_fn,
+    };
+    let recent = text.trim().is_empty();
+    let rows: Vec<Row> = match state.names.index.read() {
+        Ok(idx) => rank::search(&idx, &text, &ctx, if recent { RECENT } else { LIMIT })
+            .into_iter()
+            .map(|h| row(&idx.entries()[h.ix], h.why, &roots))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    *lock(&state.results.shown) = rows.iter().map(|r| r.path.clone()).collect();
+    let p = crate::names::progress(&state.names);
+    let ms = t.elapsed().as_millis() as u64;
+    state
+        .log
+        .event("search", &[("rows", rows.len() as i64), ("ms", ms as i64)]);
+    Found {
+        rows,
+        ms,
+        recent,
+        scanning: p.scanning,
+        files: p.files,
+        about: p.about,
+    }
+}
+
+/// Icons for these extensions, as data URIs, from Windows (cached per extension).
+#[tauri::command]
+pub fn icons(app: AppHandle, exts: Vec<String>) -> HashMap<String, String> {
+    let state = app.state::<AppState>();
+    let mut cache = lock(&state.results.icons);
+    for ext in exts.into_iter().take(64) {
+        let ext: String = ext
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(12)
+            .collect();
+        if cache.contains_key(&ext) {
+            continue;
+        }
+        let uri = shell::icon_png(if ext.is_empty() { "file" } else { &ext })
+            .map(|png| {
+                format!(
+                    "data:image/png;base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(png)
+                )
+            })
+            .unwrap_or_default();
+        cache.insert(ext, uri);
+    }
+    cache.clone()
+}
+
+fn allowed(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
+    if lock(&app.state::<AppState>().results.shown).contains(path) {
+        Ok(PathBuf::from(path))
+    } else {
+        Err("not a result".into())
+    }
+}
+
+/// `open`, `reveal` or `copy` a result. Only paths on screen are accepted.
+#[tauri::command]
+pub fn result_act(app: AppHandle, path: String, action: String) -> Result<(), String> {
+    let p = allowed(&app, &path)?;
+    let state = app.state::<AppState>();
+    let ok = match action.as_str() {
+        "open" => {
+            let ok = shell::open(&p);
+            if ok {
+                let mut o = lock(&state.results.opened);
+                *o.entry(path.clone()).or_default() += 1;
+                if o.len() > 500 {
+                    // Forget the least opened so the file stays small.
+                    let mut v: Vec<_> = o.drain().collect();
+                    v.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                    v.truncate(400);
+                    o.extend(v);
+                }
+                let _ = std::fs::write(
+                    opened_path(),
+                    serde_json::to_string(&*o).unwrap_or_default(),
+                );
+            } else if !p.exists() {
+                // Moved or deleted since the walk: drop it (architecture 8).
+                if let Ok(mut idx) = state.names.index.write() {
+                    idx.remove(&path);
+                }
+                return Err("gone".into());
+            }
+            ok
+        }
+        "reveal" => shell::reveal(&p),
+        "copy" => shell::copy_text(&path),
+        _ => return Err("unknown action".into()),
+    };
+    state.log.event("act", &[("ok", ok as i64)]);
+    if ok {
+        Ok(())
+    } else {
+        Err("failed".into())
+    }
+}
+
+/// Starts dragging a result out of the bar into another app.
+#[tauri::command]
+pub fn drag_out(app: AppHandle, path: String) -> Result<(), String> {
+    let p = allowed(&app, &path)?;
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let Some(win) = app.get_webview_window(crate::windows::SEARCH) else {
+        return Err("no window".into());
+    };
+    let image = shell::icon_png(&ext).unwrap_or_default();
+    let w = win.clone();
+    app.run_on_main_thread(move || {
+        let _ = drag::start_drag(
+            &w,
+            drag::DragItem::Files(vec![p]),
+            drag::Image::Raw(image),
+            |_, _| {},
+            drag::Options::default(),
+        );
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn place_is_root_name_then_subfolders() {
+        let roots = vec![r"C:\Users\a\Documents".to_string()];
+        let e = Entry::new(
+            r"C:\Users\a\Documents\Invoices\2025\x.pdf".into(),
+            1,
+            0,
+            false,
+            0,
+        );
+        assert_eq!(place(&e, &roots), "Documents › Invoices › 2025");
+        let top = Entry::new(r"C:\Users\a\Documents\x.pdf".into(), 1, 0, false, 0);
+        assert_eq!(place(&top, &roots), "Documents");
+    }
+
+    #[test]
+    fn priors_by_folder_name() {
+        let f = [r"C:\u\Desktop", r"C:\u\Pictures", r"D:\Work"].map(String::from);
+        assert_eq!(priors(&f), vec![3, 2, 1]);
+    }
+}

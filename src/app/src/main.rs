@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod names;
+mod search;
 mod shortcut;
 mod windows;
 
@@ -20,6 +21,7 @@ pub struct AppState {
     /// Shown once in Settings: why the shortcut changed or is shared (spec 4.4).
     pub shortcut_problem: Mutex<Option<String>>,
     pub names: names::Names,
+    pub results: search::Results,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -45,13 +47,19 @@ fn main() {
             log,
             shortcut_problem: Mutex::new(None),
             names: names::Names::default(),
+            results: search::Results::load(),
         })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             windows::search_hide,
+            windows::search_resize,
             shortcut::shortcut_status,
             shortcut::shortcut_set,
-            names::names_status
+            names::names_status,
+            search::search,
+            search::icons,
+            search::result_act,
+            search::drag_out
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

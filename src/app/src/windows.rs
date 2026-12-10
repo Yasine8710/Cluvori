@@ -19,6 +19,8 @@ pub fn search_window(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false)
+        // Rows are dragged out by Windows' own drag (drag_out); the webview's handler is off.
+        .disable_drag_drop_handler()
         .build()?;
     let handle = app.clone();
     win.on_window_event(move |e| match e {
@@ -66,6 +68,16 @@ pub fn hide_search(app: &AppHandle) {
 #[tauri::command]
 pub fn search_hide(app: AppHandle) {
     hide_search(&app);
+}
+
+/// The bar's card changes height with its rows; the window follows so clicks around it pass
+/// through to the desktop.
+#[tauri::command]
+pub fn search_resize(app: AppHandle, height: f64) {
+    if let Some(win) = app.get_webview_window(SEARCH) {
+        let h = height.clamp(80.0, BAR_H);
+        let _ = win.set_size(tauri::LogicalSize::new(BAR_W, h));
+    }
 }
 
 /// Settings window opened at a section (`general`, `about`, ...).

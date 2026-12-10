@@ -1,0 +1,118 @@
+"""The search bar: typing searches, rows render, keys act on the selected row, states show.
+
+Run: python tests/ui/test_search.py
+"""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from harness import calls, close_page, open_page, run  # noqa: E402
+
+NOW = 1_800_000_000
+
+
+def found(rows, **kw):
+    base = {"rows": rows, "ms": 1, "recent": False, "scanning": False, "files": 3, "about": 3}
+    base.update(kw)
+    return base
+
+
+ROWS = [
+    {"path": r"C:\u\Documents\résumé.pdf", "name": "résumé.pdf", "place": "Documents", "ext": "pdf",
+     "size": 2048, "mtime": NOW, "why": "name", "cloud": False},
+    {"path": r"C:\u\Desktop\resume-old.docx", "name": "resume-old.docx", "place": "Desktop", "ext": "docx",
+     "size": 3_500_000, "mtime": NOW - 86400 * 400, "why": "name", "cloud": True},
+]
+
+
+def test_typing_searches_and_marks_the_match(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {"pdf": "", "docx": ""}})
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    assert page.locator(".row").count() == 2
+    assert page.locator(".row").first.locator("mark").inner_text() == "résumé", "accent-insensitive highlight"
+    assert {"text": "resume"} in calls(page, "search")
+    assert page.locator(".row").first.get_attribute("aria-selected") == "true"
+    close_page(page)
+
+
+def test_keys_open_reveal_copy_and_move(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}})
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    page.keyboard.press("ArrowDown")
+    assert page.locator(".row").nth(1).get_attribute("aria-selected") == "true"
+    assert "Online only" in page.locator(".row").nth(1).inner_text()
+    page.keyboard.press("Control+c")
+    page.keyboard.press("Control+Enter")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    acts = calls(page, "result_act")
+    assert acts == [
+        {"path": ROWS[1]["path"], "action": "copy"},
+        {"path": ROWS[1]["path"], "action": "reveal"},
+        {"path": ROWS[0]["path"], "action": "open"},
+    ], acts
+    assert len(calls(page, "search_hide")) == 2, "reveal and open close the bar; copy does not"
+    page.keyboard.press("Escape")
+    assert len(calls(page, "search_hide")) == 3
+    close_page(page)
+
+
+def test_ctrl_c_with_text_selected_copies_text_not_path(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}})
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Control+c")
+    assert calls(page, "result_act") == []
+    close_page(page)
+
+
+def test_states_reading_nothing_and_recent(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found([], scanning=True, files=12400, about=27000), "icons": {}})
+    page.fill("#q", "x")
+    page.wait_for_function("document.getElementById('status').textContent.includes('Reading')")
+    want = page.evaluate("`${(12400).toLocaleString()} of about ${(27000).toLocaleString()}`")
+    assert want in page.inner_text("#status"), page.inner_text("#status")
+    close_page(page)
+
+    page = open_page(browser, base, "search.html", {"search": found([]), "icons": {}})
+    page.fill("#q", "zzzz")
+    page.wait_for_function("document.getElementById('status').textContent.includes('Nothing found')")
+    close_page(page)
+
+    page = open_page(browser, base, "search.html", {"search": found(ROWS[:1], recent=True), "icons": {}})
+    page.wait_for_selector(".row")
+    assert "Recent files" in page.inner_text("#status")
+    close_page(page)
+
+
+def test_moved_file_is_dropped_from_the_list(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}, "result_act": {"reject": "gone"}})
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelectorAll('.row').length === 1")
+    assert "moved or deleted" in page.inner_text("#status")
+    close_page(page)
+
+
+def test_names_are_text_not_html(browser, base):
+    evil = dict(ROWS[0], name="<img src=x onerror=alert(1)>.pdf")
+    page = open_page(browser, base, "search.html", {"search": found([evil]), "icons": {}})
+    page.fill("#q", "img")
+    page.wait_for_selector(".row")
+    assert page.locator(".row img").count() == 1, "only the icon, no injected image"
+    close_page(page)
+
+
+if __name__ == "__main__":
+    run([
+        test_typing_searches_and_marks_the_match,
+        test_keys_open_reveal_copy_and_move,
+        test_ctrl_c_with_text_selected_copies_text_not_path,
+        test_states_reading_nothing_and_recent,
+        test_moved_file_is_dropped_from_the_list,
+        test_names_are_text_not_html,
+    ])

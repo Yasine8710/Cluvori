@@ -28,3 +28,32 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .results:not(:empty) { padding-bottom: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 .status { color: var(--ink-3); font-size: 12px; padding: 0 18px; }
 .status:not(:empty) { padding-bottom: 10px; }
+.row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: default;
+  position: relative;
+}
+.row:hover { background: color-mix(in srgb, var(--sun-soft) 45%, transparent); }
+.row[aria-selected="true"] { background: var(--sun-soft); }
+.row[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 8px; bottom: 8px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--sun);
+}
+.icon { width: 32px; height: 32px; object-fit: contain; }
+.icon:not([src]) { visibility: hidden; }
+.text { min-width: 0; }
+.name { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name mark { background: color-mix(in srgb, var(--sun) 55%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.meta, .side { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side { font-variant-numeric: tabular-nums; }
+.why { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.flash { color: var(--ink); font-weight: 560; }
