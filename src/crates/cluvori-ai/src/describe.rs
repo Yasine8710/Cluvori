@@ -29,6 +29,11 @@ const KINDS: &[&str] = &["photo", "screenshot", "document", "drawing", "other"];
 
 /// The request body for one batch. Public so the privacy test sees exactly what is sent.
 pub fn body(images: &[(String, Vec<u8>)]) -> Value {
+    body_at(images, "MEDIA_RESOLUTION_LOW")
+}
+
+/// Same, at another media resolution (the #15 measuring tool compares LOW and MEDIUM).
+pub fn body_at(images: &[(String, Vec<u8>)], resolution: &str) -> Value {
     let mut parts = Vec::with_capacity(images.len() * 2);
     for (id, jpeg) in images {
         parts.push(json!({ "text": format!("id: {id}") }));
@@ -44,7 +49,7 @@ pub fn body(images: &[(String, Vec<u8>)]) -> Value {
             "temperature": 0.2,
             "responseMimeType": "application/json",
             // Low image resolution: about 280 tokens a picture on Gemini 3 (architecture 5).
-            "mediaResolution": "MEDIA_RESOLUTION_LOW",
+            "mediaResolution": resolution,
             "responseSchema": {
                 "type": "ARRAY",
                 "items": {
@@ -124,7 +129,16 @@ pub fn describe(
     model: &str,
     images: &[(String, Vec<u8>)],
 ) -> Result<(Vec<Look>, i64), AiError> {
-    let v = client.generate(model, &body(images))?;
+    describe_at(client, model, images, "MEDIA_RESOLUTION_LOW")
+}
+
+pub fn describe_at(
+    client: &Client,
+    model: &str,
+    images: &[(String, Vec<u8>)],
+    resolution: &str,
+) -> Result<(Vec<Look>, i64), AiError> {
+    let v = client.generate(model, &body_at(images, resolution))?;
     let text = first_text(&v).ok_or_else(|| AiError::Unexpected("no text".into()))?;
     let ids: Vec<String> = images.iter().map(|(id, _)| id.clone()).collect();
     Ok((parse(text, &ids)?, tokens(&v)))
