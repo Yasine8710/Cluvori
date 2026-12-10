@@ -32,3 +32,6 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 - [ ] #13 Paste a wrong key: plain message, nothing saved. Wi-Fi off: "could not reach Gemini".
 - [ ] #14 With a real key, try and note the chips: "the pdf from last March", "big videos from 2024", "photos I took this summer", "la facture orange de mars", "صور الشهر الماضي". Dates must match the sentence; remove a chip: results widen with no new AI call.
 - [ ] #14 Wi-Fi off, type a sentence: plain results stay, one line says Gemini could not be reached.
+
+## M4 Looks
+- [ ] #17 A phone photo with location (jpg or heic): its thumbnail (debug dump) has no EXIF; HEIC works if the HEIF extension is installed, else it is skipped and counted. (Owner PC 2026-12-10: png 60/60 thumbnails 36 ms, mp4 35/36 264 ms, about 25 KB each.)
