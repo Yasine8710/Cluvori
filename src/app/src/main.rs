@@ -1,14 +1,16 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod windows;
+
 use cluvori_core::log::Log;
 use cluvori_core::settings::Settings;
-use cluvori_win::folders;
+use cluvori_win::{autostart, folders};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
-use tauri::{App, RunEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{App, Manager, RunEvent};
 
 pub struct AppState {
     pub settings: Mutex<Settings>,
@@ -30,13 +32,22 @@ fn main() {
     let log = Log::new(&folders::data_dir());
     log.event("start", &[("folders", settings.folders.len() as i64)]);
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        // A second launch exits at once; the running copy opens search.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            windows::show_search(app);
+        }))
         .manage(AppState {
             settings: Mutex::new(settings),
             log,
         })
+        .invoke_handler(tauri::generate_handler![windows::search_hide])
         .setup(|app| {
             tray(app)?;
+            windows::search_window(app.handle())?;
+            // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
+            if lock(&app.state::<AppState>().settings).start_with_windows {
+                let _ = autostart::set(true);
+            }
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -59,15 +70,32 @@ fn main() {
 }
 
 fn tray(app: &App) -> tauri::Result<()> {
+    let search = MenuItem::with_id(app, "search", "Search", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
+    let about = MenuItem::with_id(app, "about", "About Cluvori", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Cluvori", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&quit])?;
+    let menu = Menu::with_items(app, &[&search, &settings, &about, &quit])?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Cluvori")
         .menu(&menu)
-        .on_menu_event(|app, event| {
-            if event.id().as_ref() == "quit" {
-                app.exit(0);
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            // Left click opens search; right click shows the menu.
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                windows::show_search(tray.app_handle());
             }
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "search" => windows::show_search(app),
+            "settings" => windows::open_settings(app, "general"),
+            "about" => windows::open_settings(app, "about"),
+            "quit" => app.exit(0),
+            _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
