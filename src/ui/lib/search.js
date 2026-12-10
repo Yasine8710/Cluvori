@@ -18,6 +18,9 @@ let asking = false;
 const IDLE_MS = 600;
 let content = null;
 const icons = {};
+const thumbs = {};
+/** Show a grid when at least this share of rows are pictures or videos. */
+const GRID_SHARE = 0.6;
 
 // ---------- text helpers ----------
 
@@ -101,8 +104,13 @@ const WHY = {
 
 // ---------- rendering ----------
 
+function gridMode() {
+  return rows.length >= 3 && rows.filter((r) => r.visual).length / rows.length >= GRID_SHARE;
+}
+
 function render() {
   list.replaceChildren();
+  list.classList.toggle("grid", gridMode());
   rows.forEach((r, i) => {
     const li = document.createElement("li");
     li.className = "row";
@@ -113,9 +121,10 @@ function render() {
     li.dataset.i = i;
 
     const img = document.createElement("img");
-    img.className = "icon";
+    img.className = r.visual && thumbs[r.path] ? "icon thumb" : "icon";
     img.alt = "";
-    if (icons[r.ext]) img.src = icons[r.ext];
+    const src = (r.visual && thumbs[r.path]) || icons[r.ext];
+    if (src) img.src = src;
 
     const text = document.createElement("div");
     text.className = "text";
@@ -126,6 +135,12 @@ function render() {
     meta.className = "meta";
     meta.textContent = r.place;
     text.append(name, meta);
+    if (r.caption) {
+      const cap = document.createElement("div");
+      cap.className = "snippet caption";
+      cap.append("Shows: ", marked(r.caption, q.value));
+      text.append(cap);
+    }
     if (r.snippet) {
       const sn = document.createElement("div");
       sn.className = "snippet";
@@ -180,6 +195,14 @@ function renderStatus() {
   status.append(line);
 }
 
+async function loadThumbs() {
+  const want = rows.filter((r) => r.visual && !(r.path in thumbs)).slice(0, 40).map((r) => r.path);
+  if (!want.length) return;
+  for (const p of want) thumbs[p] = ""; // asked once
+  Object.assign(thumbs, await invoke("thumbs", { paths: want }));
+  render();
+}
+
 async function loadIcons() {
   const missing = [...new Set(rows.map((r) => r.ext))].filter((e) => !(e in icons));
   if (!missing.length) return;
@@ -228,6 +251,7 @@ function show(res) {
   renderChips();
   render();
   loadIcons();
+  loadThumbs();
 }
 
 async function run() {
@@ -288,6 +312,13 @@ function flash(text) {
   status.replaceChildren(Object.assign(document.createElement("span"), { textContent: text, className: "flash" }));
 }
 
+/** Tiles per row in the grid. */
+function columns() {
+  const first = list.querySelector(".row");
+  if (!first || !list.classList.contains("grid")) return 1;
+  return Math.max(1, Math.round(list.clientWidth / first.getBoundingClientRect().width));
+}
+
 function move(by) {
   if (!rows.length) return;
   sel = (sel + by + rows.length) % rows.length;
@@ -302,10 +333,13 @@ document.addEventListener("keydown", (e) => {
     invoke("search_hide");
   } else if (e.key === "ArrowDown") {
     e.preventDefault();
-    move(1);
+    move(columns());
   } else if (e.key === "ArrowUp") {
     e.preventDefault();
-    move(-1);
+    move(-columns());
+  } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && list.classList.contains("grid") && q.selectionStart === q.value.length) {
+    e.preventDefault();
+    move(e.key === "ArrowRight" ? 1 : -1);
   } else if (e.key === "Enter") {
     e.preventDefault();
     // A description still waiting for its idle time: Enter asks now instead of opening.

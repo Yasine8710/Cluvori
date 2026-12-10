@@ -71,6 +71,7 @@ fn main() {
             search::describe,
             search::search_without,
             search::wants_describe,
+            search::thumbs,
             content::content_status,
             ai::key_status,
             ai::key_save,

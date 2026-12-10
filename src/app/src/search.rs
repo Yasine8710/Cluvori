@@ -55,6 +55,10 @@ pub struct Row {
     pub cloud: bool,
     /// Words from inside the file around the match.
     pub snippet: Option<String>,
+    /// What a picture shows, when look mode described it and that matched.
+    pub caption: Option<String>,
+    /// A picture or video (the bar shows a grid when most rows are).
+    pub visual: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -123,6 +127,32 @@ pub fn row(e: &Entry, why: Why, roots: &[String]) -> Row {
         why,
         cloud: e.cloud,
         snippet: None,
+        caption: None,
+        visual: crate::looks::is_look_ext(&e.ext),
+    }
+}
+
+/// Pictures whose stored description matches `text` (English words).
+fn look_paths(state: &AppState, text: &str) -> Vec<String> {
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    lock(&state.content.store)
+        .as_ref()
+        .and_then(|st| st.search_looks(text, LIMIT).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|h| h.path)
+        .collect()
+}
+
+/// Adds the description under rows that were found by what they show.
+fn add_captions(state: &AppState, rows: &mut [Row], looked: &[String]) {
+    let set: HashSet<&String> = looked.iter().collect();
+    if let Some(st) = lock(&state.content.store).as_ref() {
+        for r in rows.iter_mut().filter(|r| set.contains(&r.path)).take(20) {
+            r.caption = st.caption(&r.path).ok().flatten();
+        }
     }
 }
 
@@ -155,6 +185,11 @@ pub fn search(app: AppHandle, text: String) -> Found {
             .map(|h| h.path)
             .collect()
     };
+    let looked: Vec<String> = if recent || short {
+        Vec::new()
+    } else {
+        look_paths(&state, &text)
+    };
     let mut rows: Vec<Row> = match state.names.index.read() {
         Ok(idx) => {
             let names = rank::search(&idx, &text, &ctx, if recent { RECENT } else { LIMIT });
@@ -162,13 +197,16 @@ pub fn search(app: AppHandle, text: String) -> Found {
                 .iter()
                 .filter_map(|p| idx.position(p))
                 .collect();
-            rank::merge(&idx, names, &content, &text, &ctx, LIMIT)
+            let looks: Vec<usize> = looked.iter().filter_map(|p| idx.position(p)).collect();
+            let merged = rank::merge(&idx, names, &content, &text, &ctx, LIMIT);
+            rank::merge_looks(&idx, merged, &looks, &text, &ctx, LIMIT)
                 .into_iter()
                 .map(|h| row(&idx.entries()[h.ix], h.why, &roots))
                 .collect()
         }
         Err(_) => Vec::new(),
     };
+    add_captions(&state, &mut rows, &looked);
     // Snippets for the first rows whose text matched.
     let in_text: HashSet<&String> = content_paths.iter().collect();
     let want: Vec<String> = rows
@@ -236,13 +274,22 @@ fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
             .map(|h| h.path)
             .collect()
     };
+    let look_words = q
+        .look_terms
+        .iter()
+        .chain(&q.name_terms)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let looked = look_paths(&state, &look_words);
     let mut rows: Vec<Row> = match state.names.index.read() {
         Ok(idx) => {
             let content: Vec<usize> = content_paths
                 .iter()
                 .filter_map(|p| idx.position(p))
                 .collect();
-            rank::search_query(&idx, q, &ctx, &content, &[], LIMIT)
+            let looks: Vec<usize> = looked.iter().filter_map(|p| idx.position(p)).collect();
+            rank::search_query(&idx, q, &ctx, &content, &looks, LIMIT)
                 .into_iter()
                 .map(|h| row(&idx.entries()[h.ix], h.why, &roots))
                 .collect()
@@ -264,6 +311,7 @@ fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
             }
         }
     }
+    add_captions(&state, &mut rows, &looked);
     *lock(&state.results.shown) = rows.iter().map(|r| r.path.clone()).collect();
     let p = crate::names::progress(&state.names);
     Found {
@@ -470,4 +518,30 @@ mod tests {
         let f = [r"C:\u\Desktop", r"C:\u\Pictures", r"D:\Work"].map(String::from);
         assert_eq!(priors(&f), vec![3, 2, 1]);
     }
+}
+
+/// Small thumbnails (160 px) of picture results, as data URIs. Only rows on screen.
+#[tauri::command]
+pub async fn thumbs(app: AppHandle, paths: Vec<String>) -> HashMap<String, String> {
+    let shown = lock(&app.state::<AppState>().results.shown).clone();
+    let paths: Vec<String> = paths
+        .into_iter()
+        .filter(|p| shown.contains(p))
+        .take(60)
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter_map(|p| {
+                let jpeg = cluvori_win::thumb::small(Path::new(&p), 160)?;
+                let uri = format!(
+                    "data:image/jpeg;base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(jpeg)
+                );
+                Some((p, uri))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
 }
