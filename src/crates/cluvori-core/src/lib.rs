@@ -7,5 +7,6 @@ pub mod settings;
 pub const DEFAULT_MODEL: &str = "gemini-3.8-flash";
 pub mod names;
 pub mod normalize;
+pub mod rank;
 pub mod shortcut;
 pub mod tap;
