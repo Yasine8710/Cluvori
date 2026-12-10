@@ -69,3 +69,18 @@ button:disabled { opacity: 0.55; cursor: default; }
 .folders li:last-child { border-bottom: 0; }
 .folders .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folders button { padding: 4px 10px; font-size: 13px; }
+.choices { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; }
+.choices label { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; cursor: pointer; }
+.choices label:hover { background: var(--cream); }
+.choices button { margin-left: auto; padding: 4px 10px; font-size: 13px; }
+kbd { font: 600 12px/1 var(--font); background: var(--cream); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 2px 6px; }
+input[type="radio"], input[type="checkbox"] { accent-color: var(--sun); width: 16px; height: 16px; }
+.switch { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; cursor: pointer; }
+.switch input { margin-top: 2px; flex: none; }
+textarea { width: 100%; font: 13px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+.buttons.wrap { flex-wrap: wrap; }
+.recording { outline: 2px solid var(--sun); }
+.about { text-align: left; }
+.about-owl { width: 72px; height: 72px; border-radius: 18px; margin-bottom: 10px; }
+.teko { margin-top: 18px; }
+#sc-problem:empty { display: none; }

@@ -5,6 +5,7 @@ mod ai;
 mod content;
 mod looks;
 mod names;
+mod prefs;
 mod search;
 mod shortcut;
 mod windows;
@@ -82,7 +83,14 @@ fn main() {
             looks::looks_enable,
             looks::looks_folders_set,
             looks::looks_clear,
-            windows::pick_folder
+            windows::pick_folder,
+            prefs::settings_get,
+            prefs::settings_set,
+            prefs::folders_set,
+            prefs::exclusions_set,
+            prefs::rescan_now,
+            prefs::index_delete,
+            prefs::open_data_folder
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
