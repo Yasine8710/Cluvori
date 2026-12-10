@@ -67,3 +67,19 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
   overflow: hidden;
 }
 .snippet mark { background: color-mix(in srgb, var(--sun) 45%, transparent); color: inherit; border-radius: 3px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--sun-soft);
+  border: 1px solid color-mix(in srgb, var(--sun) 60%, transparent);
+  border-radius: 999px;
+  padding: 3px 6px 3px 11px;
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.chip .x { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--ink-2); }
+.chip:hover .x { background: color-mix(in srgb, var(--sun) 55%, transparent); color: var(--ink); }
+.thinking { color: var(--ink-2); font-weight: 560; }
+.note { color: var(--ink-2); }

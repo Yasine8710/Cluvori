@@ -30,3 +30,5 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 ## M3 Describe
 - [ ] #13 Settings > Describing: Get a free key opens AI Studio; paste a real key: Ready, model shown; Credential Manager has Cluvori/GeminiKey; settings.json and cluvori.log hold no key.
 - [ ] #13 Paste a wrong key: plain message, nothing saved. Wi-Fi off: "could not reach Gemini".
+- [ ] #14 With a real key, try and note the chips: "the pdf from last March", "big videos from 2024", "photos I took this summer", "la facture orange de mars", "صور الشهر الماضي". Dates must match the sentence; remove a chip: results widen with no new AI call.
+- [ ] #14 Wi-Fi off, type a sentence: plain results stay, one line says Gemini could not be reached.

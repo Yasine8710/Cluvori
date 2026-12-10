@@ -5,12 +5,17 @@ const { listen } = window.__TAURI__.event;
 const q = document.getElementById("q");
 const list = document.getElementById("results");
 const status = document.getElementById("status");
+const chipsBox = document.getElementById("chips");
 const bar = document.getElementById("bar");
 
 let rows = [];
 let sel = 0;
 let seq = 0;
 let found = null;
+let describeTimer = 0;
+let asking = false;
+/** Wait after the last keystroke before asking the AI (spec 4.2 step 3). */
+const IDLE_MS = 600;
 let content = null;
 const icons = {};
 
@@ -90,6 +95,8 @@ const WHY = {
   typo: "Close to what you typed",
   recent: "Recent",
   content: "Text inside matches",
+  filters: "Matches the filters",
+  look: "The picture matches",
 };
 
 // ---------- rendering ----------
@@ -149,7 +156,13 @@ function renderStatus() {
   status.replaceChildren();
   if (!found) return;
   const line = document.createElement("span");
-  if (found.scanning && found.files) {
+  if (asking) {
+    line.textContent = "Asking Gemini what you mean…";
+    line.className = "thinking";
+  } else if (found.note) {
+    line.textContent = found.note;
+    line.className = "note";
+  } else if (found.scanning && found.files) {
     line.textContent = found.about
       ? `Reading files, ${found.files.toLocaleString()} of about ${found.about.toLocaleString()}`
       : `Reading files, ${found.files.toLocaleString()} so far`;
@@ -187,17 +200,71 @@ function fit() {
   }
 }
 
+function renderChips() {
+  chipsBox.replaceChildren();
+  for (const c of (found && found.chips) || []) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.title = "Remove this filter";
+    b.setAttribute("aria-label", `Remove filter ${c.label}`);
+    b.append(c.label);
+    const x = document.createElement("span");
+    x.className = "x";
+    x.setAttribute("aria-hidden", "true");
+    x.textContent = "×";
+    b.append(x);
+    b.addEventListener("click", () => dropChip(c));
+    chipsBox.append(b);
+  }
+}
+
 // ---------- actions ----------
 
-async function run() {
-  const mine = ++seq;
-  const res = await invoke("search", { text: q.value });
-  if (mine !== seq || !res) return; // a newer keystroke won
+function show(res) {
   found = res;
   rows = res.rows || [];
   sel = 0;
+  renderChips();
   render();
   loadIcons();
+}
+
+async function run() {
+  const mine = ++seq;
+  const text = q.value;
+  clearTimeout(describeTimer);
+  describeTimer = 0;
+  asking = false;
+  const res = await invoke("search", { text });
+  if (mine !== seq || !res) return; // a newer keystroke won
+  show(res);
+  if (text.trim()) {
+    describeTimer = setTimeout(async () => {
+      describeTimer = 0;
+      if (mine === seq && (await invoke("wants_describe", { text }))) runDescribe(mine);
+    }, IDLE_MS);
+  }
+}
+
+async function runDescribe(mine = seq) {
+  clearTimeout(describeTimer);
+  describeTimer = 0;
+  asking = true;
+  renderStatus();
+  const res = await invoke("describe", { text: q.value, locale: navigator.language || "en" });
+  if (mine !== seq || !res) return;
+  asking = false;
+  show(res);
+}
+
+async function dropChip(c) {
+  if (!found || !found.query) return;
+  const mine = ++seq;
+  const res = await invoke("search_without", { query: found.query, field: c.field, value: c.value });
+  if (mine !== seq || !res) return;
+  show(res);
+  q.focus();
 }
 
 async function act(action, i = sel) {
@@ -241,7 +308,12 @@ document.addEventListener("keydown", (e) => {
     move(-1);
   } else if (e.key === "Enter") {
     e.preventDefault();
-    act(e.ctrlKey ? "reveal" : "open");
+    // A description still waiting for its idle time: Enter asks now instead of opening.
+    if (describeTimer && !e.ctrlKey) {
+      clearTimeout(describeTimer);
+      describeTimer = 0;
+      invoke("wants_describe", { text: q.value }).then((yes) => (yes ? runDescribe() : act("open")));
+    } else act(e.ctrlKey ? "reveal" : "open");
   } else if (e.key.toLowerCase() === "c" && e.ctrlKey && q.selectionStart === q.selectionEnd) {
     // With text selected in the box, Ctrl+C copies that text as usual.
     e.preventDefault();
