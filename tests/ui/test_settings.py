@@ -208,6 +208,15 @@ def test_about_links_to_teko_and_repo(browser, base):
     close_page(page)
 
 
+def test_update_check_offers_download_when_newer(browser, base):
+    page = open_page(browser, base, "settings.html#about", with_general(update_check={"message": "Cluvori 0.2.0 is out. You have 0.1.0.", "newer": True}))
+    page.click("#about-update")
+    page.wait_for_selector("#about-update-msg button")
+    page.click("#about-update-msg button")
+    assert calls(page, "open_link") == [{"which": "releases"}]
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_nav_shows_one_section,
@@ -223,4 +232,5 @@ if __name__ == "__main__":
         test_record_own_shortcut_and_refusal,
         test_switches_folders_exclusions_and_data,
         test_about_links_to_teko_and_repo,
+        test_update_check_offers_download_when_newer,
     ])

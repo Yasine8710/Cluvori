@@ -618,6 +618,7 @@ dependencies = [
  "cluvori-win",
  "drag",
  "notify",
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",

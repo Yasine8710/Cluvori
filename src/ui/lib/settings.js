@@ -317,6 +317,23 @@ $("data-delete").addEventListener("click", async () => {
 
 $("about-repo").addEventListener("click", () => invoke("open_link", { which: "repo" }));
 $("about-teko").addEventListener("click", () => invoke("open_link", { which: "teko" }));
+$("about-update").addEventListener("click", async () => {
+  const btn = $("about-update");
+  btn.disabled = true;
+  $("about-update-msg").className = "msg";
+  $("about-update-msg").textContent = "Checking…";
+  const u = await invoke("update_check");
+  btn.disabled = false;
+  $("about-update-msg").textContent = u ? u.message : "";
+  if (u && u.newer) {
+    const get = document.createElement("button");
+    get.type = "button";
+    get.className = "link";
+    get.textContent = " Download";
+    get.addEventListener("click", () => invoke("open_link", { which: "releases" }));
+    $("about-update-msg").append(" ", get);
+  }
+});
 
 async function loadGeneral() {
   const g = await invoke("settings_get");

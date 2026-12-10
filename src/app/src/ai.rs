@@ -86,6 +86,7 @@ pub fn open_link(which: String) -> bool {
         "key" => KEY_PAGE,
         "teko" => "https://teko-site-theta.vercel.app",
         "repo" => "https://github.com/Yasine8710/Cluvori",
+        "releases" => "https://github.com/Yasine8710/Cluvori/releases/latest",
         "terms" => "https://ai.google.dev/gemini-api/terms",
         _ => return false,
     };

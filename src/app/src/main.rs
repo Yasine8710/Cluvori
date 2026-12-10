@@ -92,7 +92,8 @@ fn main() {
             prefs::index_delete,
             prefs::open_data_folder,
             windows::open_settings_at,
-            windows::onboarding_done
+            windows::onboarding_done,
+            prefs::update_check
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
