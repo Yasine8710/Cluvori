@@ -61,3 +61,11 @@ button:disabled { opacity: 0.55; cursor: default; }
 .msg.bad { color: var(--danger); }
 .msg.good { color: #2f7d32; }
 .hint { color: var(--ink-3); font-size: 13px; }
+.buttons { display: flex; gap: 8px; margin-top: 12px; }
+.consent { border-color: var(--sun); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun) 25%, transparent); }
+.warn { background: var(--sun-soft); border-radius: 10px; padding: 10px 12px; }
+.folders { list-style: none; margin: 6px 0 12px; padding: 0; }
+.folders li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.folders li:last-child { border-bottom: 0; }
+.folders .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folders button { padding: 4px 10px; font-size: 13px; }
