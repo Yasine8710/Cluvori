@@ -52,6 +52,8 @@ pub struct Row {
     pub mtime: i64,
     pub why: Why,
     pub cloud: bool,
+    /// Words from inside the file around the match.
+    pub snippet: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -114,6 +116,7 @@ pub fn row(e: &Entry, why: Why, roots: &[String]) -> Row {
         mtime: e.mtime,
         why,
         cloud: e.cloud,
+        snippet: None,
     }
 }
 
@@ -132,13 +135,50 @@ pub fn search(app: AppHandle, text: String) -> Found {
         opened: &opened_fn,
     };
     let recent = text.trim().is_empty();
-    let rows: Vec<Row> = match state.names.index.read() {
-        Ok(idx) => rank::search(&idx, &text, &ctx, if recent { RECENT } else { LIMIT })
+    // Text inside documents (spec 5): looked up before taking the name list's lock.
+    // One or two letters match half of every document: names only until a word is longer.
+    let short = text.split_whitespace().all(|w| w.chars().count() < 3);
+    let content_paths: Vec<String> = if recent || short {
+        Vec::new()
+    } else {
+        lock(&state.content.store)
+            .as_ref()
+            .and_then(|st| st.search_content(&text, LIMIT).ok())
+            .unwrap_or_default()
             .into_iter()
-            .map(|h| row(&idx.entries()[h.ix], h.why, &roots))
-            .collect(),
+            .map(|h| h.path)
+            .collect()
+    };
+    let mut rows: Vec<Row> = match state.names.index.read() {
+        Ok(idx) => {
+            let names = rank::search(&idx, &text, &ctx, if recent { RECENT } else { LIMIT });
+            let content: Vec<usize> = content_paths
+                .iter()
+                .filter_map(|p| idx.position(p))
+                .collect();
+            rank::merge(&idx, names, &content, &text, &ctx, LIMIT)
+                .into_iter()
+                .map(|h| row(&idx.entries()[h.ix], h.why, &roots))
+                .collect()
+        }
         Err(_) => Vec::new(),
     };
+    // Snippets for the first rows whose text matched.
+    let in_text: HashSet<&String> = content_paths.iter().collect();
+    let want: Vec<String> = rows
+        .iter()
+        .filter(|r| in_text.contains(&r.path))
+        .take(10)
+        .map(|r| r.path.clone())
+        .collect();
+    if !want.is_empty() {
+        if let Some(st) = lock(&state.content.store).as_ref() {
+            let mut sn = st.snippets(&want, &text);
+            for r in rows.iter_mut() {
+                r.snippet = sn.remove(&r.path);
+            }
+        }
+    }
     *lock(&state.results.shown) = rows.iter().map(|r| r.path.clone()).collect();
     let p = crate::names::progress(&state.names);
     let ms = t.elapsed().as_millis() as u64;

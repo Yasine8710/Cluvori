@@ -107,6 +107,17 @@ def test_names_are_text_not_html(browser, base):
     close_page(page)
 
 
+def test_content_rows_show_a_marked_snippet(browser, base):
+    row = dict(ROWS[0], name="agreement.pdf", why="content", snippet="…may end this agreement with a 30 day notice in writing…")
+    page = open_page(browser, base, "search.html", {"search": found([row]), "icons": {}})
+    page.fill("#q", "30 day notice")
+    page.wait_for_selector(".snippet")
+    marks = page.locator(".snippet mark").all_inner_texts()
+    assert marks == ["30", "day", "notice"], marks
+    assert "Text inside matches" in page.locator(".row").first.inner_text()
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_typing_searches_and_marks_the_match,
@@ -115,4 +126,5 @@ if __name__ == "__main__":
         test_states_reading_nothing_and_recent,
         test_moved_file_is_dropped_from_the_list,
         test_names_are_text_not_html,
+        test_content_rows_show_a_marked_snippet,
     ])

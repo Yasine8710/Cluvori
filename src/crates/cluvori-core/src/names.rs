@@ -75,6 +75,11 @@ impl NameIndex {
         &self.entries
     }
 
+    /// Position in `entries()` of this path.
+    pub fn position(&self, path: &str) -> Option<usize> {
+        self.by_path.get(&key(path)).copied()
+    }
+
     pub fn get(&self, path: &str) -> Option<&Entry> {
         self.by_path.get(&key(path)).map(|&i| &self.entries[i])
     }

@@ -13,6 +13,8 @@ pub enum Why {
     Folder,
     Typo,
     Recent,
+    /// The text inside the file matches.
+    Content,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +169,55 @@ pub fn search(idx: &NameIndex, query: &str, ctx: &Ctx, limit: usize) -> Vec<Hit>
     }
     hits.sort_by_key(by);
     hits
+}
+
+/// Points for a content match per typed word: below an exact name word, above a typo.
+const CONTENT: i32 = 12;
+/// A file whose name and text both match.
+const BOTH: i32 = 10;
+
+/// Merges name hits with content hits (positions in `idx`, best first) into one list.
+pub fn merge(
+    idx: &NameIndex,
+    names: Vec<Hit>,
+    content: &[usize],
+    query: &str,
+    ctx: &Ctx,
+    limit: usize,
+) -> Vec<Hit> {
+    let terms = words(&fold(query)).count().max(1) as i32;
+    let mut by_ix: std::collections::HashMap<usize, Hit> =
+        names.into_iter().map(|h| (h.ix, h)).collect();
+    for (rank, &ix) in content.iter().enumerate() {
+        let Some(e) = idx.entries().get(ix) else {
+            continue;
+        };
+        // bm25 order: the first content hits get a little more.
+        let order = (10 - rank as i32).max(0) / 2;
+        match by_ix.get_mut(&ix) {
+            Some(h) => h.score += BOTH + order,
+            None => {
+                by_ix.insert(
+                    ix,
+                    Hit {
+                        ix,
+                        score: CONTENT * terms + order + bonus(e, ctx),
+                        why: Why::Content,
+                    },
+                );
+            }
+        }
+    }
+    let entries = idx.entries();
+    let mut all: Vec<Hit> = by_ix.into_values().collect();
+    all.sort_by_key(|h| {
+        (
+            std::cmp::Reverse(h.score),
+            std::cmp::Reverse(entries[h.ix].mtime),
+        )
+    });
+    all.truncate(limit);
+    all
 }
 
 #[cfg(test)]
