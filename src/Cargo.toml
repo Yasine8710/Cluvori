@@ -49,6 +49,10 @@ unwrap_used = "deny"
 dbg_macro = "deny"
 todo = "deny"
 
+[profile.dev]
+# Smaller debug builds: the full debug info filled the disk (16 GB target/debug).
+debug = "line-tables-only"
+
 [profile.release]
 lto = true
 codegen-units = 1
