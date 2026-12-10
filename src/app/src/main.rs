@@ -90,7 +90,9 @@ fn main() {
             prefs::exclusions_set,
             prefs::rescan_now,
             prefs::index_delete,
-            prefs::open_data_folder
+            prefs::open_data_folder,
+            windows::open_settings_at,
+            windows::onboarding_done
         ])
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -104,6 +106,9 @@ fn main() {
             names::rescan(app.handle());
             content::start(app.handle());
             looks::start(app.handle());
+            if !lock(&app.state::<AppState>().settings).onboarded {
+                windows::open_welcome(app.handle());
+            }
             // Keep the Run entry pointing at this exe (it moves when Cluvori is updated).
             if lock(&app.state::<AppState>().settings).start_with_windows {
                 let _ = autostart::set(true);
