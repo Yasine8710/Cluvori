@@ -57,6 +57,89 @@ pub fn small(path: &Path, side: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// A video's picture for look mode (issue #20): frames at 10, 50 and 90 % side by side in one
+/// 512 px wide image, so one picture shows its start, middle and end. Falls back to the shell's
+/// single frame when Windows cannot open the video for editing.
+pub fn video_sheet(path: &Path) -> Option<Vec<u8>> {
+    frames(path, 3)
+        .and_then(|f| sheet(&f))
+        .or_else(|| jpeg(path))
+}
+
+/// `n` evenly spaced frames, each at most 512 px wide, through Windows.Media.Editing.
+fn frames(path: &Path, n: usize) -> Option<Vec<image::RgbImage>> {
+    use windows::Media::Editing::{MediaClip, MediaComposition, VideoFramePrecision};
+    use windows::Storage::StorageFile;
+    use windows::Storage::Streams::DataReader;
+    let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
+        .ok()?
+        .join()
+        .ok()?;
+    let clip = MediaClip::CreateFromFileAsync(&file).ok()?.join().ok()?;
+    let dur = clip.OriginalDuration().ok()?.Duration; // 100 ns units
+    if dur <= 0 {
+        return None;
+    }
+    let comp = MediaComposition::new().ok()?;
+    comp.Clips().ok()?.Append(&clip).ok()?;
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let at = windows::Foundation::TimeSpan {
+            Duration: dur * (1 + 4 * i as i64) / (2 + 4 * (n as i64 - 1)).max(1),
+        };
+        let img = comp
+            .GetThumbnailAsync(at, MAX_SIDE as i32, 0, VideoFramePrecision::NearestKeyFrame)
+            .ok()?
+            .join()
+            .ok()?;
+        let size = img.Size().ok()? as u32;
+        let reader = DataReader::CreateDataReader(&img.GetInputStreamAt(0).ok()?).ok()?;
+        reader.LoadAsync(size).ok()?.join().ok()?;
+        let mut buf = vec![0u8; size as usize];
+        reader.ReadBytes(&mut buf).ok()?;
+        out.push(image::load_from_memory(&buf).ok()?.to_rgb8());
+    }
+    Some(out)
+}
+
+/// Frames side by side, scaled to share one height, at most 512 px wide in total.
+fn sheet(frames: &[image::RgbImage]) -> Option<Vec<u8>> {
+    let h = frames.iter().map(|f| f.height()).min()?.max(1);
+    let scaled: Vec<image::RgbImage> = frames
+        .iter()
+        .map(|f| {
+            image::imageops::resize(
+                f,
+                (f.width() * h / f.height().max(1)).max(1),
+                h,
+                image::imageops::FilterType::Triangle,
+            )
+        })
+        .collect();
+    let w: u32 = scaled.iter().map(|f| f.width()).sum::<u32>() + 4 * (scaled.len() as u32 - 1);
+    let mut canvas = image::RgbImage::from_pixel(w, h, image::Rgb([255, 255, 255]));
+    let mut x = 0;
+    for f in &scaled {
+        image::imageops::overlay(&mut canvas, f, x as i64, 0);
+        x += f.width() + 4;
+    }
+    let canvas = if w > MAX_SIDE {
+        image::imageops::resize(
+            &canvas,
+            MAX_SIDE,
+            (h * MAX_SIDE / w).max(1),
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        canvas
+    };
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY)
+        .encode_image(&canvas)
+        .ok()?;
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +197,19 @@ mod tests {
     }
 
     #[test]
+    fn sheet_puts_frames_side_by_side_within_512() {
+        let f = |c: u8| image::RgbImage::from_pixel(640, 360, image::Rgb([c, c, c]));
+        let j = sheet(&[f(10), f(120), f(240)]).unwrap();
+        let img = image::load_from_memory(&j).unwrap();
+        assert_eq!(img.width(), MAX_SIDE);
+        assert!(
+            img.height() < 120,
+            "three 16:9 frames in a row: {}",
+            img.height()
+        );
+    }
+
+    #[test]
     fn non_pictures_have_no_thumbnail() {
         let d = std::env::temp_dir().join(format!("cluvori-thumb-n-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
@@ -148,7 +244,12 @@ mod bench {
                 continue;
             }
             let t = std::time::Instant::now();
-            let j = super::jpeg(std::path::Path::new(&e.path));
+            let p = std::path::Path::new(&e.path);
+            let j = if matches!(e.ext.as_str(), "mp4" | "mov" | "mkv" | "avi" | "wmv") {
+                super::frames(p, 3).and_then(|f| super::sheet(&f))
+            } else {
+                super::jpeg(p)
+            };
             s.0 += 1;
             s.2 += t.elapsed().as_millis();
             if let Some(j) = j {

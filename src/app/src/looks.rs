@@ -82,6 +82,13 @@ pub fn next_reset(t: i64) -> i64 {
     (shifted.div_euclid(86_400) + 1) * 86_400 + 8 * 3600
 }
 
+fn ext_of(p: &str) -> String {
+    Path::new(p)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+}
+
 pub fn is_look_ext(ext: &str) -> bool {
     matches!(Kind::of(ext), Some(Kind::Picture | Kind::Video))
         && !matches!(
@@ -232,7 +239,13 @@ fn pass(app: &AppHandle) {
         let mut imgs = Vec::new();
         let mut files = Vec::new();
         for (i, (p, size, mtime)) in chunk.iter().enumerate() {
-            match thumb::jpeg(Path::new(p)) {
+            let is_video = matches!(Kind::of(&ext_of(p)), Some(Kind::Video));
+            let pic = if is_video {
+                thumb::video_sheet(Path::new(p))
+            } else {
+                thumb::jpeg(Path::new(p))
+            };
+            match pic {
                 Some(j) => {
                     imgs.push((format!("a{}", i + 1), j));
                     files.push((p, *size, *mtime));
