@@ -96,3 +96,15 @@ pub fn open_settings(app: &AppHandle, section: &str) {
         .center()
         .build();
 }
+
+/// A folder chosen in Windows' own folder picker.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .ok()
+            .flatten()?;
+    picked.into_path().ok().map(|p| p.display().to_string())
+}

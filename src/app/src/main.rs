@@ -57,6 +57,7 @@ fn main() {
             looks: looks::Looks::default(),
         })
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             windows::search_hide,
             windows::search_resize,
@@ -75,7 +76,12 @@ fn main() {
             ai::key_save,
             ai::key_remove,
             ai::open_link,
-            looks::looks_status
+            looks::looks_status,
+            looks::looks_info,
+            looks::looks_enable,
+            looks::looks_folders_set,
+            looks::looks_clear,
+            windows::pick_folder
         ])
         .setup(|app| {
             let state = app.state::<AppState>();

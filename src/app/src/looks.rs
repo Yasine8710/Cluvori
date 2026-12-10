@@ -354,3 +354,97 @@ mod tests {
         }
     }
 }
+
+#[derive(Serialize)]
+pub struct Info {
+    #[serde(flatten)]
+    pub progress: Progress,
+    pub folders: Vec<String>,
+    /// Pictures and videos in the look folders not described yet.
+    pub pending: usize,
+    /// About how many days that takes at the daily cap.
+    pub days: i64,
+    pub key: bool,
+}
+
+/// Everything the Photos section and the consent screen show (spec 7.2).
+#[tauri::command]
+pub fn looks_info(app: AppHandle) -> Info {
+    let state = app.state::<AppState>();
+    let (folders, batch, cap) = {
+        let s = lock(&state.settings);
+        (
+            s.look_folders.clone(),
+            s.look_batch.max(1),
+            s.look_daily_cap.max(1),
+        )
+    };
+    let roots: Vec<std::path::PathBuf> = folders.iter().map(std::path::PathBuf::from).collect();
+    let known = lock(&state.content.store)
+        .as_ref()
+        .and_then(|s| s.known().ok())
+        .unwrap_or_default();
+    let pending = state.names.index.read().map_or(0, |idx| {
+        idx.entries()
+            .iter()
+            .filter(|e| !e.cloud && is_look_ext(&e.ext))
+            .filter(|e| roots.iter().any(|r| Path::new(&e.path).starts_with(r)))
+            .filter(|e| {
+                known
+                    .get(&e.path.to_lowercase())
+                    .is_none_or(|k| k.look_state == 0)
+            })
+            .count()
+    });
+    let per_day = (batch as i64) * cap;
+    Info {
+        progress: progress(&app),
+        folders,
+        pending,
+        days: (pending as i64 + per_day - 1) / per_day,
+        key: keys::read_key().is_some(),
+    }
+}
+
+/// Turns look mode on (only after the consent screen) or off (stops before the next request).
+#[tauri::command]
+pub fn looks_enable(app: AppHandle, on: bool) -> Info {
+    let state = app.state::<AppState>();
+    {
+        let mut s = lock(&state.settings);
+        s.look_enabled = on;
+        let _ = s.save(&crate::settings_path());
+    }
+    state.log.event("look_mode", &[("on", on as i64)]);
+    if on {
+        state.looks.paused_until.store(0, Ordering::Relaxed);
+        wake(&app);
+    }
+    looks_info(app)
+}
+
+/// Sets which folders look mode describes. Folders must exist.
+#[tauri::command]
+pub fn looks_folders_set(app: AppHandle, folders: Vec<String>) -> Info {
+    let state = app.state::<AppState>();
+    {
+        let mut s = lock(&state.settings);
+        s.look_folders = folders
+            .into_iter()
+            .filter(|f| Path::new(f).is_dir())
+            .take(32)
+            .collect();
+        let _ = s.save(&crate::settings_path());
+    }
+    wake(&app);
+    looks_info(app)
+}
+
+/// Settings > Delete descriptions: removes every stored description (spec 7.2).
+#[tauri::command]
+pub fn looks_clear(app: AppHandle) -> Info {
+    if let Some(s) = lock(&app.state::<AppState>().content.store).as_ref() {
+        let _ = s.clear_looks();
+    }
+    looks_info(app)
+}

@@ -53,6 +53,46 @@
 
       <section id="photos" class="panel" hidden>
         <h1>Find photos by what they show</h1>
+        <p class="lead">Type <q>cat on a red sofa</q> or <q>receipt from the restaurant</q> and find the picture, even when its name is <q>IMG_4821</q>.</p>
+
+        <div id="look-nokey" class="card" hidden>
+          <p>This needs a Gemini key. <button type="button" class="link" data-go="describe">Add a key</button> first.</p>
+        </div>
+
+        <div id="look-off" class="card" hidden>
+          <h2>Off</h2>
+          <p>Nothing is sent while this is off.</p>
+          <button type="button" id="look-start" class="primary">Turn on…</button>
+        </div>
+
+        <div id="look-consent" class="card consent" hidden>
+          <h2>Before you turn this on</h2>
+          <p>Cluvori sends a small copy of each photo (512 px, without location or camera data) to Google Gemini once, and keeps only the text description on this PC.</p>
+          <p class="warn">With a free Gemini key, Google may use what you send to improve its products, and people at Google may look at it. Use a paid key, or leave this off, for photos you want kept private. <button type="button" class="link" id="look-terms">Google's terms</button></p>
+          <p>Never sent: file names, folder names, paths, location, the original file.</p>
+          <p><strong>Folders described:</strong> <span id="look-folder-names"></span></p>
+          <p id="look-estimate"></p>
+          <div class="buttons">
+            <button type="button" id="look-yes" class="primary">Turn on</button>
+            <button type="button" id="look-no">Not now</button>
+          </div>
+        </div>
+
+        <div id="look-on" class="card" hidden>
+          <h2>On</h2>
+          <p id="look-state" role="status" aria-live="polite"></p>
+          <div class="buttons">
+            <button type="button" id="look-stop">Turn off</button>
+            <button type="button" id="look-clear" class="danger">Delete descriptions</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Folders to describe</h2>
+          <p class="hint">Desktop and Downloads are left out on purpose: they often hold screenshots and documents.</p>
+          <ul id="look-folders" class="folders"></ul>
+          <button type="button" id="look-add">Add a folder…</button>
+        </div>
       </section>
 
       <section id="data" class="panel" hidden>

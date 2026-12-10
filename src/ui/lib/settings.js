@@ -64,3 +64,104 @@ $("key").addEventListener("keydown", (e) => {
 $("key-remove").addEventListener("click", async () => renderKey(await invoke("key_remove")));
 
 invoke("key_status").then((k) => k && renderKey(k));
+
+// ---------- shared: folder lists ----------
+
+function folderName(p) {
+  return p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+}
+
+/** Renders `folders` into `ul`, each with Remove; `onChange` gets the new list. */
+function renderFolders(ul, folders, onChange) {
+  ul.replaceChildren();
+  folders.forEach((f, i) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.className = "path";
+    span.title = f;
+    span.textContent = f;
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.textContent = "Remove";
+    rm.setAttribute("aria-label", `Remove ${folderName(f)}`);
+    rm.addEventListener("click", () => onChange(folders.filter((_, j) => j !== i)));
+    li.append(span, rm);
+    ul.append(li);
+  });
+}
+
+document.querySelectorAll("[data-go]").forEach((b) =>
+  b.addEventListener("click", () => {
+    location.hash = b.dataset.go;
+  }),
+);
+
+// ---------- photos: look mode (spec 7.2) ----------
+
+let look = null;
+let consentOpen = false;
+let clearArmed = false;
+
+function lookState(i) {
+  const n = (x) => Number(x || 0).toLocaleString();
+  if (i.reason === "limit" && i.paused_until) {
+    const when = new Date(i.paused_until * 1000).toLocaleString(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" });
+    return `Described ${n(i.described)}. Paused until ${when}: daily free limit.`;
+  }
+  if (i.reason === "key") return "Stopped: the Gemini key did not work. Check it in Describing.";
+  if (i.reason === "offline") return `Described ${n(i.described)}. Gemini could not be reached; trying again soon.`;
+  if (i.running) return `Describing photos, ${n(i.done)} of ${n(i.total)}. ${n(i.described)} described so far.`;
+  if (i.pending) return `Described ${n(i.described)}. ${n(i.pending)} waiting.`;
+  return `All ${n(i.described)} photos and videos are described.`;
+}
+
+function renderLook(i) {
+  look = i;
+  $("look-nokey").hidden = i.key;
+  $("look-off").hidden = !i.key || i.enabled || consentOpen;
+  $("look-consent").hidden = !i.key || i.enabled || !consentOpen;
+  $("look-on").hidden = !i.enabled;
+  $("look-state").textContent = lookState(i);
+  $("look-folder-names").textContent = i.folders.length ? i.folders.map(folderName).join(", ") : "none yet: add one below";
+  const days = i.days <= 1 ? "about a day" : `about ${i.days} days`;
+  $("look-estimate").textContent = `That is ${i.pending.toLocaleString()} photos and videos, ${days} at the free limit.`;
+  $("look-yes").disabled = !i.folders.length;
+  renderFolders($("look-folders"), i.folders, async (f) => renderLook(await invoke("looks_folders_set", { folders: f })));
+}
+
+$("look-start").addEventListener("click", () => {
+  consentOpen = true;
+  renderLook(look);
+  $("look-yes").focus();
+});
+$("look-no").addEventListener("click", () => {
+  consentOpen = false;
+  renderLook(look);
+});
+$("look-yes").addEventListener("click", async () => {
+  consentOpen = false;
+  renderLook(await invoke("looks_enable", { on: true }));
+});
+$("look-stop").addEventListener("click", async () => renderLook(await invoke("looks_enable", { on: false })));
+$("look-terms").addEventListener("click", () => invoke("open_link", { which: "terms" }));
+$("look-clear").addEventListener("click", async () => {
+  // Two clicks, no pop-up dialog.
+  if (!clearArmed) {
+    clearArmed = true;
+    $("look-clear").textContent = "Click again to delete";
+    setTimeout(() => {
+      clearArmed = false;
+      $("look-clear").textContent = "Delete descriptions";
+    }, 4000);
+    return;
+  }
+  clearArmed = false;
+  $("look-clear").textContent = "Delete descriptions";
+  renderLook(await invoke("looks_clear"));
+});
+$("look-add").addEventListener("click", async () => {
+  const f = await invoke("pick_folder");
+  if (f && look && !look.folders.includes(f)) renderLook(await invoke("looks_folders_set", { folders: [...look.folders, f] }));
+});
+listen("looks-progress", async () => renderLook(await invoke("looks_info")));
+invoke("looks_info").then((i) => i && renderLook(i));
