@@ -43,3 +43,7 @@ Teko is still under construction and will not be released soon. So instead of ma
 ## Install
 
 Not released yet. When it is, the installer will be on the [Releases](../../releases) page.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
