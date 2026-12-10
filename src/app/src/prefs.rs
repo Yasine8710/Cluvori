@@ -145,3 +145,77 @@ pub fn index_delete(app: AppHandle) -> General {
 pub fn open_data_folder() -> bool {
     shell::open(&folders::data_dir())
 }
+
+#[derive(Serialize)]
+pub struct Update {
+    /// Plain words for About.
+    pub message: String,
+    pub newer: bool,
+}
+
+/// "1.2.10" > "1.2.9"; a leading `v` is ignored.
+pub fn newer(latest: &str, current: &str) -> bool {
+    let parse = |v: &str| -> Vec<u64> {
+        v.trim()
+            .trim_start_matches('v')
+            .split(['.', '-'])
+            .map_while(|p| p.parse().ok())
+            .collect()
+    };
+    parse(latest) > parse(current)
+}
+
+/// About > Check for updates: asks GitHub Releases, notifies only (issue #23).
+#[tauri::command]
+pub async fn update_check() -> Update {
+    let current = env!("CARGO_PKG_VERSION");
+    let got = tauri::async_runtime::spawn_blocking(|| {
+        reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(8))
+            .user_agent("Cluvori")
+            .build()
+            .ok()?
+            .get("https://api.github.com/repos/Yasine8710/Cluvori/releases/latest")
+            .send()
+            .ok()
+            .filter(|r| r.status().is_success())?
+            .json::<serde_json::Value>()
+            .ok()?["tag_name"]
+            .as_str()
+            .map(str::to_string)
+    })
+    .await
+    .ok()
+    .flatten();
+    match got {
+        Some(tag) if newer(&tag, current) => Update {
+            message: format!(
+                "Cluvori {} is out. You have {current}.",
+                tag.trim_start_matches('v')
+            ),
+            newer: true,
+        },
+        Some(_) => Update {
+            message: format!("You have the latest version ({current})."),
+            newer: false,
+        },
+        None => Update {
+            message: "Cluvori could not check for updates right now.".into(),
+            newer: false,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newer;
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(newer("v0.1.10", "0.1.9"));
+        assert!(newer("0.2.0", "0.1.9"));
+        assert!(!newer("v0.1.0", "0.1.0"));
+        assert!(!newer("0.0.9", "0.1.0"));
+        assert!(!newer("garbage", "0.1.0"));
+    }
+}
