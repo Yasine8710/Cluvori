@@ -7,13 +7,13 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const HIDDEN: u32 = 0x2;
-const SYSTEM: u32 = 0x4;
-const DIRECTORY: u32 = 0x10;
-const REPARSE_POINT: u32 = 0x400;
-const OFFLINE: u32 = 0x1000;
-const RECALL_ON_OPEN: u32 = 0x40000;
-const RECALL_ON_DATA_ACCESS: u32 = 0x400000;
+pub(crate) const HIDDEN: u32 = 0x2;
+pub(crate) const SYSTEM: u32 = 0x4;
+pub(crate) const DIRECTORY: u32 = 0x10;
+pub(crate) const REPARSE_POINT: u32 = 0x400;
+pub(crate) const OFFLINE: u32 = 0x1000;
+pub(crate) const RECALL_ON_OPEN: u32 = 0x40000;
+pub(crate) const RECALL_ON_DATA_ACCESS: u32 = 0x400000;
 /// More files than this of one extension in one folder: a dump, not a person's files.
 pub const DUMP_LIMIT: usize = 5_000;
 pub const MAX_ENTRIES: usize = 1_500_000;
@@ -72,7 +72,7 @@ pub fn distinct_roots(roots: &[String]) -> Vec<(u8, PathBuf)> {
     out
 }
 
-fn unix(ft: u64) -> i64 {
+pub(crate) fn unix(ft: u64) -> i64 {
     (ft / 10_000_000) as i64 - 11_644_473_600
 }
 
@@ -84,9 +84,19 @@ pub fn walk(
     cancel: &AtomicBool,
     sink: &mut dyn FnMut(Vec<Entry>, &Stats),
 ) -> Stats {
+    walk_roots(distinct_roots(roots), rules, cancel, sink)
+}
+
+/// Walks folders already paired with their root index (a rescan of one folder uses this).
+pub fn walk_roots(
+    roots: Vec<(u8, PathBuf)>,
+    rules: &Rules,
+    cancel: &AtomicBool,
+    sink: &mut dyn FnMut(Vec<Entry>, &Stats),
+) -> Stats {
     let mut stats = Stats::default();
     let mut batch = Vec::with_capacity(BATCH);
-    for (root_ix, root) in distinct_roots(roots) {
+    for (root_ix, root) in roots {
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             if cancel.load(Ordering::Relaxed) || stats.files >= MAX_ENTRIES {

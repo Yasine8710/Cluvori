@@ -7,3 +7,4 @@ pub mod power;
 pub mod process;
 pub mod shell;
 pub mod walk;
+pub mod watch;

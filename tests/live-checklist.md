@@ -21,3 +21,4 @@ Run by the owner on a real PC before each milestone closes. Tests never send inp
 - [ ] #8 Rows show Windows file icons; Enter opens; Ctrl+Enter opens Explorer with the file selected; Ctrl+C copies the path.
 - [ ] #8 Drag a result into a mail draft or a chat: the file is attached.
 - [ ] #8 Empty bar shows recent files.
+- [ ] #9 Save a new file to Desktop, search its name after 3 s: found. Delete it: gone. Rename a folder: its files show the new place. (Probe 2026-12-10: add and delete in Downloads applied in 1-3 ms after the 2 s batch.)
