@@ -184,7 +184,7 @@ pub fn day_string(secs: i64) -> String {
 }
 
 /// `YYYY-MM-DD` (or `YYYY-MM`, `YYYY`) to unix seconds at the start of that day.
-fn parse_day(s: &str) -> Option<i64> {
+pub fn parse_day(s: &str) -> Option<i64> {
     let mut it = s.trim().split('-');
     let y: i64 = it.next()?.parse().ok()?;
     let m: i64 = it.next().map_or(Ok(1), str::parse).ok()?;
@@ -322,6 +322,29 @@ impl FindQuery {
             .chain(&self.synonyms)
             .map(|t| fold(t))
             .collect()
+    }
+
+    /// Words searched in document text (content, name terms, synonyms), one string.
+    pub fn text_words(&self) -> String {
+        let w: Vec<&str> = self
+            .content_terms
+            .iter()
+            .chain(&self.name_terms)
+            .chain(&self.synonyms)
+            .map(String::as_str)
+            .collect();
+        w.join(" ")
+    }
+
+    /// Words searched in picture descriptions (look terms and name terms), one string.
+    pub fn look_words(&self) -> String {
+        let w: Vec<&str> = self
+            .look_terms
+            .iter()
+            .chain(&self.name_terms)
+            .map(String::as_str)
+            .collect();
+        w.join(" ")
     }
 
     /// How the AI understood the sentence, as removable chips.

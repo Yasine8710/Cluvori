@@ -252,17 +252,7 @@ fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
         priors: &pri,
         opened: &opened_fn,
     };
-    let text_words: Vec<&String> = q
-        .content_terms
-        .iter()
-        .chain(&q.name_terms)
-        .chain(&q.synonyms)
-        .collect();
-    let joined = text_words
-        .iter()
-        .map(|s| s.as_str())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let joined = q.text_words();
     let content_paths: Vec<String> = if joined.trim().is_empty() {
         Vec::new()
     } else {
@@ -274,13 +264,7 @@ fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
             .map(|h| h.path)
             .collect()
     };
-    let look_words = q
-        .look_terms
-        .iter()
-        .chain(&q.name_terms)
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join(" ");
+    let look_words = q.look_words();
     let looked = look_paths(&state, &look_words);
     let mut rows: Vec<Row> = match state.names.index.read() {
         Ok(idx) => {
