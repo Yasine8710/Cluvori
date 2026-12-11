@@ -1,5 +1,5 @@
 /* Brand from assets/cluvori.gif: sun yellow, owl ink, eye cream. */
-:root {
+:root, [data-theme="sun"] {
   --sun: #fcc000;
   --sun-soft: #fff1bf;
   --ink: #16130d;
@@ -10,13 +10,16 @@
   --line: #ece4d0;
   --focus: #16130d;
   --danger: #b3261e;
+  /* Text on the accent, and the highlight behind matched words. */
+  --on-sun: #16130d;
+  --mark: color-mix(in srgb, var(--sun) 55%, transparent);
   --radius: 14px;
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root, [data-theme="sun"] {
     --ink: #fbf6e9;
     --ink-2: #d8d0bb;
     --ink-3: #9d947d;
@@ -26,6 +29,38 @@
     --sun-soft: #3d3110;
     --focus: #fcc000;
   }
+}
+/* Themes (issue #59). Sun is the default above: light or dark like Windows. The others are fixed.
+   Attribute selectors, not :root, so a theme preview card can wear its own theme. */
+[data-theme="night"] {
+  --sun: #fcc000; --sun-soft: #3d3110; --on-sun: #16130d; --focus: #fcc000;
+  --ink: #fbf6e9; --ink-2: #d8d0bb; --ink-3: #a39a83;
+  --cream: #15130f; --paper: #221e18; --line: #3a3428; --danger: #ff8a80;
+  color-scheme: dark;
+}
+[data-theme="paper"] {
+  --sun: #111111; --sun-soft: #ebebe8; --on-sun: #ffffff; --focus: #111111; --mark: #dcdcd6;
+  --ink: #111111; --ink-2: #3c3c3a; --ink-3: #5f5f5c;
+  --cream: #f5f5f3; --paper: #ffffff; --line: #e2e2de; --danger: #b3261e;
+  color-scheme: light;
+}
+[data-theme="moss"] {
+  --sun: #2f7d4f; --sun-soft: #dcecdf; --on-sun: #ffffff; --focus: #2f7d4f; --mark: #b9dcc3;
+  --ink: #16211a; --ink-2: #3a4a3e; --ink-3: #50614f;
+  --cream: #f0f4ee; --paper: #ffffff; --line: #d9e3d6; --danger: #b3261e;
+  color-scheme: light;
+}
+[data-theme="tide"] {
+  --sun: #2563c9; --sun-soft: #dce8f8; --on-sun: #ffffff; --focus: #2563c9; --mark: #bcd3f3;
+  --ink: #0f1b2b; --ink-2: #344457; --ink-3: #4f5f73;
+  --cream: #eef3f9; --paper: #ffffff; --line: #d6e0ec; --danger: #b3261e;
+  color-scheme: light;
+}
+[data-theme="ember"] {
+  --sun: #ff7a45; --sun-soft: #45251b; --on-sun: #1a1110; --focus: #ff7a45;
+  --ink: #f8ede9; --ink-2: #dcc9c2; --ink-3: #b09a93;
+  --cream: #171110; --paper: #251c1a; --line: #3e2d29; --danger: #ff8a80;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
