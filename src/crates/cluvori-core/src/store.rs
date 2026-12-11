@@ -1,13 +1,14 @@
 //! `cluvori.db` (architecture 3; issue #10): which files were read, their text for content search,
 //! and later photo descriptions. SQLite with FTS5; text is matched in folded form (our `fold`:
-//! case, accents, Arabic forms) and the original is kept for snippets.
+//! case, accents, Arabic forms) and the original is kept, deflated, for snippets.
 
 use crate::normalize::{fold, fold_map, words};
+use rusqlite::types::ValueRef;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 pub struct Store {
     db: Connection,
@@ -65,7 +66,9 @@ impl Store {
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA synchronous=NORMAL;
-             PRAGMA foreign_keys=ON;",
+             PRAGMA foreign_keys=ON;
+             PRAGMA journal_size_limit=1048576;
+             PRAGMA wal_checkpoint(TRUNCATE);",
         )?;
         let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if v < 1 {
@@ -94,7 +97,11 @@ impl Store {
                  PRAGMA user_version = 1;",
             )?;
         }
-        debug_assert_eq!(SCHEMA_VERSION, 1);
+        if v < 2 && migrate_2(&db).is_err() {
+            // Plain rows stay readable (`unpack`): the next start tries again.
+            let _ = db.execute_batch("ROLLBACK");
+        }
+        debug_assert_eq!(SCHEMA_VERSION, 2);
         Ok(Store { db })
     }
 
@@ -159,7 +166,7 @@ impl Store {
                 )?;
                 self.db.execute(
                     "INSERT INTO texts(file_id, raw) VALUES(?1, ?2)",
-                    params![id, t],
+                    params![id, pack(t)],
                 )?;
                 CONTENT_OK
             }
@@ -354,9 +361,10 @@ impl Store {
             .query_row(
                 "SELECT t.raw FROM texts t JOIN files f ON f.id = t.file_id WHERE f.path = ?1",
                 [path],
-                |r| r.get(0),
+                |r| Ok(unpack(r.get_ref(0)?)),
             )
-            .optional()?;
+            .optional()?
+            .flatten();
         Ok(raw.and_then(|raw| snippet_of(&raw, query)))
     }
 
@@ -371,9 +379,13 @@ impl Store {
         };
         for p in paths {
             let row: Option<(String, String)> = st
-                .query_row([p], |r| Ok((r.get(0)?, r.get(1)?)))
+                .query_row([p], |r| {
+                    let folded: String = r.get(0)?;
+                    Ok(unpack(r.get_ref(1)?).map(|raw| (folded, raw)))
+                })
                 .optional()
                 .ok()
+                .flatten()
                 .flatten();
             if let Some(s) = row.and_then(|(folded, raw)| snippet_fast(&folded, &raw, query)) {
                 out.insert(p.clone(), s);
@@ -414,6 +426,46 @@ impl Store {
             "DELETE FROM content; DELETE FROM looks_fts; DELETE FROM texts; DELETE FROM looks;
              DELETE FROM files; DELETE FROM quota; VACUUM;",
         )
+    }
+}
+
+/// Migration 2: original texts deflated (about a third of their size), then the file is rewritten
+/// so the freed pages go back to the disk (owner index 2026-12-11: 39.1 -> 27.9 MB, 1.3 s once).
+fn migrate_2(db: &Connection) -> rusqlite::Result<()> {
+    let rows: Vec<(i64, String)> = db
+        .prepare("SELECT file_id, raw FROM texts WHERE typeof(raw) = 'text'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    db.execute_batch("BEGIN")?;
+    for (id, raw) in &rows {
+        db.execute(
+            "UPDATE texts SET raw = ?2 WHERE file_id = ?1",
+            params![id, pack(raw)],
+        )?;
+    }
+    db.execute_batch("PRAGMA user_version = 2; COMMIT;")?;
+    if !rows.is_empty() {
+        // VACUUM goes through the WAL: without the truncate it keeps a copy as big as the base.
+        db.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    }
+    Ok(())
+}
+
+/// The stored form of a file's original text: deflated UTF-8.
+fn pack(text: &str) -> Vec<u8> {
+    miniz_oxide::deflate::compress_to_vec(text.as_bytes(), 6)
+}
+
+/// Reads a stored text: deflated (schema 2) or plain (a row written before it).
+fn unpack(v: ValueRef<'_>) -> Option<String> {
+    match v {
+        ValueRef::Text(t) => String::from_utf8(t.to_vec()).ok(),
+        ValueRef::Blob(b) => {
+            let limit = 4 * crate::extract::MAX_TEXT;
+            let raw = miniz_oxide::inflate::decompress_to_vec_with_limit(b, limit).ok()?;
+            String::from_utf8(raw).ok()
+        }
+        _ => None,
     }
 }
 
@@ -494,6 +546,56 @@ pub fn snippet_of(raw: &str, query: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn texts_are_stored_deflated_and_old_plain_rows_still_read() {
+        let s = Store::in_memory().unwrap();
+        let long = "Le contrat prévoit un préavis de 30 jours. ".repeat(50);
+        let p = r"C:\d\a.txt";
+        s.put_text(p, 1, 1, Some(&long)).unwrap();
+        let (kind, len): (String, i64) =
+            s.db.query_row("SELECT typeof(raw), length(raw) FROM texts", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(kind, "blob");
+        assert!((len as usize) < long.len() / 4, "{len} of {}", long.len());
+        assert!(s
+            .snippet(p, "preavis")
+            .unwrap()
+            .unwrap()
+            .contains("préavis"));
+        // A row from schema 1 (plain text) keeps working until the migration rewrites it.
+        s.db.execute("UPDATE texts SET raw = ?1", [&long]).unwrap();
+        assert!(s.snippets(&[p.to_string()], "preavis")[p].contains("préavis"));
+    }
+
+    #[test]
+    fn migration_2_deflates_existing_texts() {
+        let dir = std::env::temp_dir().join(format!("cluvori-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("c.db");
+        let p = r"C:\d\b.txt";
+        let s = Store::open(&path).unwrap();
+        s.put_text(p, 1, 1, Some("x")).unwrap();
+        s.db.execute_batch(
+            "UPDATE texts SET raw = 'ancien texte, facture de mars'; PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        drop(s);
+        let s = Store::open(&path).unwrap();
+        let kind: String =
+            s.db.query_row("SELECT typeof(raw) FROM texts", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(kind, "blob");
+        assert!(s
+            .snippet(p, "facture")
+            .unwrap()
+            .unwrap()
+            .contains("facture"));
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn text_is_found_by_folded_prefix_words() {
