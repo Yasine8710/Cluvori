@@ -214,6 +214,35 @@ def test_mostly_documents_stay_a_list(browser, base):
     close_page(page)
 
 
+def follow_resize(page):
+    """Plays the window: applies each height the page asks for until it stops asking."""
+    for _ in range(10):
+        asked = calls(page, "search_resize")
+        h = asked[-1]["height"] if asked else 0
+        if not h or page.viewport_size["height"] == h:
+            return
+        page.set_viewport_size({"width": 720, "height": h})
+        page.wait_for_timeout(60)
+
+
+def test_many_rows_grow_the_window_and_none_is_cut(browser, base):
+    rows = [dict(ROWS[0], path=rf"C:\u\Documents\resume{i}.pdf", name=f"resume{i}.pdf") for i in range(12)]
+    page = open_page(browser, base, "search.html", {"search": found(rows), "icons": {}})
+    page.set_viewport_size({"width": 720, "height": 80})  # the window after an empty bar
+    page.wait_for_timeout(60)
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    follow_resize(page)
+    assert page.viewport_size["height"] > 300, "the window grows with the rows"
+    status = page.locator("#status").bounding_box()
+    assert status["y"] + status["height"] <= page.viewport_size["height"], "footer is inside the window"
+    last = page.locator(".row").last
+    last.scroll_into_view_if_needed()
+    box, lst = last.bounding_box(), page.locator("#results").bounding_box()
+    assert box["y"] + box["height"] <= lst["y"] + lst["height"] + 1, "last row reachable, not cut"
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_typing_searches_and_marks_the_match,
@@ -228,5 +257,6 @@ if __name__ == "__main__":
         test_plain_names_never_ask,
         test_ai_failure_keeps_rows_and_says_why,
         test_pictures_show_as_a_grid_with_thumbnails_and_captions,
+        test_many_rows_grow_the_window_and_none_is_cut,
         test_mostly_documents_stay_a_list,
     ])
