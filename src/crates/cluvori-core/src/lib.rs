@@ -8,6 +8,7 @@ pub const DEFAULT_MODEL: &str = "gemini-3.8-flash";
 /// Described search: one small call that must fit its 4 s budget. Measured 2026-12-11: this model
 /// answers in about 1.1 s; the photo model refuses "minimal" thinking and took over 10 s at "low".
 pub const SEARCH_MODEL: &str = "gemini-3.1-flash-lite";
+pub mod eval;
 pub mod extract;
 pub mod names;
 pub mod normalize;
