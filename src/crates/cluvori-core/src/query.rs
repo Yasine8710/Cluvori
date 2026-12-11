@@ -336,12 +336,13 @@ impl FindQuery {
         w.join(" ")
     }
 
-    /// Words searched in picture descriptions (look terms and name terms), one string.
+    /// Words searched in picture descriptions (look terms, name terms, synonyms), one string.
     pub fn look_words(&self) -> String {
         let w: Vec<&str> = self
             .look_terms
             .iter()
             .chain(&self.name_terms)
+            .chain(&self.synonyms)
             .map(String::as_str)
             .collect();
         w.join(" ")
@@ -578,8 +579,8 @@ pub fn declaration() -> Value {
             "type": "OBJECT",
             "properties": {
                 "name_terms": list("Words likely in the file name, in the sentence's language."),
-                "content_terms": list("Words likely written inside the document."),
-                "look_terms": list("In English: what a photo or video shows (objects, scene, colors, text visible)."),
+                "content_terms": list("Words likely written inside the document, plus words such a document usually holds (monthly expenses: rent, groceries, budget)."),
+                "look_terms": list("In English: what a photo or video shows (objects, scene, colors, text visible). Give the general and the specific word (puppy, dog; flowers, roses, bouquet; hiking, mountain, trail)."),
                 "synonyms": list("Translations and variants of the terms in English, French and Arabic (invoice, facture, فاتورة)."),
                 "kinds": {"type": "ARRAY", "items": {"type": "STRING", "enum": kinds}},
                 "extensions": list("File extensions without dot, only if named (pdf, docx)."),
@@ -602,6 +603,8 @@ find_files once. Today is {today}. Their language is {locale}. Resolve relative 
 (last March, this summer, two weeks ago) to exact days. Photos, screenshots and images are kind \
 picture. Put what a picture shows into look_terms in English. Put words the file name may hold into \
 name_terms and words written inside a document into content_terms. Add translations to synonyms. \
+A description uses other words than the person: add close variants (a puppy is described as a dog, \
+flowers as roses or a bouquet, a resume as a CV). \
 Never invent dates, sizes or folders the sentence does not mention."
     )
 }
