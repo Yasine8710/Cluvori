@@ -10,56 +10,83 @@
 <body>
   <div class="layout">
     <nav class="nav" aria-label="Settings sections">
-      <div class="brand"><img src="img/owl.png" alt=""><span>cluvori</span></div>
-      <a href="#general" data-section="general">General</a>
-      <a href="#folders" data-section="folders">Folders</a>
-      <a href="#describe" data-section="describe">Describing</a>
-      <a href="#photos" data-section="photos">Photos</a>
-      <a href="#data" data-section="data">Your data</a>
-      <a href="#about" data-section="about">About</a>
+      <div class="brand"><img src="img/owl-cut.png" alt="" class="brand-owl"><span>cluvori</span></div>
+      <div class="nav-list">
+        <span class="nav-ind" aria-hidden="true"></span>
+        <a href="#general" data-section="general"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>General</a>
+        <a href="#appearance" data-section="appearance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a2 2 0 0 0 1.5-3.3a2 2 0 0 1 1.5-3.3H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3zM7.5 11.5h.01M10.5 7.5h.01M15.5 8.5h.01"/></svg>Appearance</a>
+        <a href="#folders" data-section="folders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Folders</a>
+        <a href="#describe" data-section="describe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7z"/></svg>Describing</a>
+        <a href="#photos" data-section="photos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01"/></svg>Photos</a>
+        <a href="#data" data-section="data"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9c-4.6-1-8-4.5-8-9V6z"/></svg>Your data</a>
+        <a href="#about" data-section="about"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v6M12 7.5h.01"/></svg>About</a>
+      </div>
+      <p class="nav-foot hint">Changes save as you make them.</p>
     </nav>
     <main class="panels">
+      <div class="topbar">
+        <span class="eyebrow">Settings</span>
+        <span id="saved" class="saved" role="status" aria-live="polite"></span>
+        <label class="find">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-3.5-3.5"/></svg>
+          <input id="find" type="search" autocomplete="off" spellcheck="false" placeholder="Find a setting" aria-label="Find a setting">
+        </label>
+      </div>
+
       <section id="general" class="panel" hidden>
-        <h1>General</h1>
+        <header class="head"><h1>General</h1><p class="lead">How you open Cluvori and what it reads.</p></header>
         <div class="card">
           <h2 id="sc-title">Open the search bar</h2>
+          <p class="hint">Tap the key twice, quickly. Slow presses are ignored.</p>
           <p id="sc-problem" class="msg bad" role="alert"></p>
-          <fieldset class="choices" aria-labelledby="sc-title">
-            <label><input type="radio" name="sc" value="double-ctrl"> Tap <kbd>Ctrl</kbd> twice <span class="hint">recommended</span></label>
-            <label><input type="radio" name="sc" value="double-shift"> Tap <kbd>Shift</kbd> twice</label>
-            <label><input type="radio" name="sc" value="double-alt"> Tap <kbd>Alt</kbd> twice</label>
-            <label><input type="radio" name="sc" value="combo"> My own shortcut: <strong id="sc-combo">none yet</strong>
-              <button type="button" id="sc-record">Record…</button></label>
-            <label><input type="radio" name="sc" value="off"> Off: open it from the tray icon</label>
+          <fieldset class="keys" aria-labelledby="sc-title">
+            <label class="key-card"><input type="radio" name="sc" value="double-ctrl"><span class="caps"><kbd>Ctrl</kbd><kbd>Ctrl</kbd></span><span class="key-name">Ctrl twice</span><span class="badge">recommended</span></label>
+            <label class="key-card"><input type="radio" name="sc" value="double-shift"><span class="caps"><kbd>Shift</kbd><kbd>Shift</kbd></span><span class="key-name">Shift twice</span></label>
+            <label class="key-card"><input type="radio" name="sc" value="double-alt"><span class="caps"><kbd>Alt</kbd><kbd>Alt</kbd></span><span class="key-name">Alt twice</span></label>
+            <label class="key-card"><input type="radio" name="sc" value="combo"><span class="caps"><strong id="sc-combo">none yet</strong></span><span class="key-name">My own <button type="button" id="sc-record">Record…</button></span></label>
+            <label class="key-off"><input type="radio" name="sc" value="off"> Off: open it from the tray icon</label>
           </fieldset>
           <p id="sc-msg" class="msg" role="status" aria-live="polite"></p>
         </div>
-        <div class="card">
-          <label class="switch"><input type="checkbox" id="opt-fullscreen"> <span>Ignore the double tap while a full-screen game or video is in front</span></label>
-          <label class="switch"><input type="checkbox" id="opt-autostart"> <span>Start Cluvori with Windows</span></label>
-          <label class="switch"><input type="checkbox" id="opt-content"> <span>Read the text inside documents, so you can search what they say</span></label>
+        <div class="card rows">
+          <label class="row"><span><strong>Quiet during games and videos</strong><span class="hint">Ignore the double tap while something is full screen.</span></span><input type="checkbox" class="toggle" id="opt-fullscreen"></label>
+          <label class="row"><span><strong>Start with Windows</strong><span class="hint">The bar is ready the moment you sign in.</span></span><input type="checkbox" class="toggle" id="opt-autostart"></label>
+          <label class="row"><span><strong>Read inside documents</strong><span class="hint">Search what PDFs, Word and text files say, not just their names.</span></span><input type="checkbox" class="toggle" id="opt-content"></label>
+        </div>
+      </section>
+
+      <section id="appearance" class="panel" hidden>
+        <header class="head"><h1>Appearance</h1><p class="lead">How Cluvori looks and moves, in every window.</p></header>
+        <div class="card rows">
+          <div class="row">
+            <span><strong id="motion-title">Motion</strong><span class="hint" id="motion-hint">Bounces, slides and fades.</span></span>
+            <fieldset class="seg" aria-labelledby="motion-title">
+              <span class="seg-ind" aria-hidden="true"></span>
+              <label><input type="radio" name="motion" value="full">Full</label>
+              <label><input type="radio" name="motion" value="calm">Calm</label>
+              <label><input type="radio" name="motion" value="off">Off</label>
+            </fieldset>
+          </div>
         </div>
       </section>
 
       <section id="folders" class="panel" hidden>
-        <h1>Folders</h1>
-        <p class="lead">Cluvori searches these folders and everything in them.</p>
+        <header class="head"><h1>Folders</h1><p class="lead">Cluvori searches these folders and everything in them.</p></header>
         <div class="card">
           <ul id="folders-list" class="folders"></ul>
-          <button type="button" id="folders-add">Add a folder…</button>
+          <button type="button" id="folders-add" class="dashed">+ Add a folder</button>
         </div>
         <div class="card">
           <h2>Never look in</h2>
           <p class="hint">Folder or file names, one per line. Hidden and system files are always skipped.</p>
-          <textarea id="exclusions" rows="7" spellcheck="false" aria-label="Names to skip"></textarea>
+          <textarea id="exclusions" rows="6" spellcheck="false" aria-label="Names to skip"></textarea>
           <div class="buttons"><button type="button" id="exclusions-save" class="primary">Save</button></div>
           <p id="exclusions-msg" class="msg" role="status" aria-live="polite"></p>
         </div>
       </section>
 
       <section id="describe" class="panel" hidden>
-        <h1>Search by describing</h1>
-        <p class="lead">Type a sentence like <q>the pdf from last March</q> and Cluvori asks Google Gemini what you mean. Only your sentence, today's date and your language are sent. Never your files, their names or what is inside them.</p>
+        <header class="head"><h1>Search by describing</h1><p class="lead">Type a sentence like <q>the pdf from last March</q> and Cluvori asks Google Gemini what you mean.</p></header>
         <div id="key-none" class="card" hidden>
           <h2>Add a free Gemini key</h2>
           <ol class="steps">
@@ -79,19 +106,22 @@
           <p class="hint">The key is kept in Windows Credential Manager, not in a file.</p>
           <button type="button" id="key-remove">Remove key</button>
         </div>
+        <div class="pair">
+          <div class="tile soft"><strong>Sent</strong><span>Your sentence, today's date, your language.</span></div>
+          <div class="tile"><strong>Never sent</strong><span>Your files, their names, what is inside them.</span></div>
+        </div>
       </section>
 
       <section id="photos" class="panel" hidden>
-        <h1>Find photos by what they show</h1>
-        <p class="lead">Type <q>cat on a red sofa</q> or <q>receipt from the restaurant</q> and find the picture, even when its name is <q>IMG_4821</q>.</p>
+        <header class="head"><h1>Find photos by what they show</h1><p class="lead">Type <q>cat on a red sofa</q> or <q>receipt from the restaurant</q> and find the picture, even when its name is <q>IMG_4821</q>.</p></header>
 
         <div id="look-nokey" class="card" hidden>
           <p>This needs a Gemini key. <button type="button" class="link" data-go="describe">Add a key</button> first.</p>
         </div>
 
-        <div id="look-off" class="card" hidden>
-          <h2>Off</h2>
-          <p>Nothing is sent while this is off.</p>
+        <div id="look-off" class="card status-card" hidden>
+          <span class="status-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01"/></svg></span>
+          <span class="grow"><h2>Off</h2><span class="hint">Nothing is sent while this is off.</span></span>
           <button type="button" id="look-start" class="primary">Turn on…</button>
         </div>
 
@@ -121,13 +151,12 @@
           <h2>Folders to describe</h2>
           <p class="hint">Desktop and Downloads are left out on purpose: they often hold screenshots and documents.</p>
           <ul id="look-folders" class="folders"></ul>
-          <button type="button" id="look-add">Add a folder…</button>
+          <button type="button" id="look-add" class="dashed">+ Add a folder</button>
         </div>
       </section>
 
       <section id="data" class="panel" hidden>
-        <h1>Your data</h1>
-        <p class="lead">Everything Cluvori knows about your files stays on this PC, in one folder. File names, paths and the text of your documents never leave it.</p>
+        <header class="head"><h1>Your data</h1><p class="lead">Everything Cluvori knows about your files stays on this PC, in one folder. File names, paths and the text of your documents never leave it.</p></header>
         <div class="card">
           <p id="data-counts"></p>
           <div class="buttons wrap">
@@ -140,22 +169,22 @@
       </section>
 
       <section id="about" class="panel" hidden>
-        <div class="about">
-          <img src="img/owl.png" alt="" class="about-owl">
-          <h1>Cluvori</h1>
-          <p class="lead">Find any file on your PC from what you remember.</p>
-          <p>Version <span id="about-version"></span> · Free and open source (MIT).</p>
-          <p><button type="button" class="link" id="about-repo">Source code</button></p>
-          <div class="buttons"><button type="button" id="about-update">Check for updates</button></div>
-          <p id="about-update-msg" class="msg" role="status" aria-live="polite"></p>
-          <div class="card teko">
-            <p><strong>by Teko.</strong> Cluvori is one feature of Teko, a desktop assistant in the works.</p>
-            <button type="button" class="link" id="about-teko">See Teko</button>
-          </div>
+        <img src="img/owl.png" alt="" class="about-owl">
+        <header class="head"><h1>Cluvori</h1><p class="lead">Find any file on your PC from what you remember.</p></header>
+        <p class="hint">Version <span id="about-version"></span> · Free and open source (MIT).</p>
+        <div class="buttons">
+          <button type="button" id="about-update" class="primary">Check for updates</button>
+          <button type="button" class="link" id="about-repo">Source code</button>
+        </div>
+        <p id="about-update-msg" class="msg" role="status" aria-live="polite"></p>
+        <div class="card teko">
+          <p><strong>by Teko.</strong> Cluvori is one feature of Teko, a desktop assistant in the works.</p>
+          <button type="button" class="link" id="about-teko">See Teko</button>
         </div>
       </section>
     </main>
   </div>
+  <script src="lib/appearance.js"></script>
   <script src="lib/settings.js"></script>
 </body>
 </html>

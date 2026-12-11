@@ -4,7 +4,7 @@ use crate::{lock, names, settings_path, AppState};
 use cluvori_win::{autostart, folders, shell};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Serialize)]
 pub struct General {
@@ -19,6 +19,20 @@ pub struct General {
     pub files: usize,
     pub documents: i64,
     pub described: i64,
+    pub motion: String,
+}
+
+/// What every window needs to look right (issue #58): sent on change as the `appearance` event.
+#[derive(Serialize, Clone)]
+pub struct Appearance {
+    pub motion: String,
+}
+
+#[tauri::command]
+pub fn appearance_get(app: AppHandle) -> Appearance {
+    let state = app.state::<AppState>();
+    let motion = lock(&state.settings).motion.clone();
+    Appearance { motion }
 }
 
 #[tauri::command]
@@ -45,6 +59,7 @@ pub fn settings_get(app: AppHandle) -> General {
         files: names::progress(&state.names).files,
         documents,
         described,
+        motion: s.motion,
     }
 }
 
@@ -53,6 +68,7 @@ pub struct Switches {
     pub ignore_fullscreen: Option<bool>,
     pub start_with_windows: Option<bool>,
     pub content_search: Option<bool>,
+    pub motion: Option<String>,
 }
 
 /// On/off settings. Start with Windows writes the per-user Run entry.
@@ -71,7 +87,16 @@ pub fn settings_set(app: AppHandle, set: Switches) -> Result<General, String> {
         if let Some(v) = set.content_search {
             s.content_search = v;
         }
+        if let Some(v) = &set.motion {
+            if !cluvori_core::settings::MOTIONS.contains(&v.as_str()) {
+                return Err("Unknown motion setting.".into());
+            }
+            s.motion = v.clone();
+        }
         let _ = s.save(&settings_path());
+    }
+    if set.motion.is_some() {
+        let _ = app.emit("appearance", appearance_get(app.clone()));
     }
     if set.content_search == Some(true) {
         crate::content::wake(&app);

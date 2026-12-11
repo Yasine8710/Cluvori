@@ -8,12 +8,49 @@ const $ = (id) => document.getElementById(id);
 function show(section) {
   const known = [...document.querySelectorAll(".panel")].map((p) => p.id);
   if (!known.includes(section)) section = "general";
+  const panel = $(section);
+  const was = !panel.hidden;
   document.querySelectorAll(".panel").forEach((p) => (p.hidden = p.id !== section));
   document.querySelectorAll(".nav a").forEach((a) => {
-    if (a.dataset.section === section) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
+    if (a.dataset.section === section) {
+      a.setAttribute("aria-current", "page");
+      document.querySelector(".nav-ind").style.setProperty("--y", `${a.offsetTop}px`);
+    } else a.removeAttribute("aria-current");
   });
+  if (!was) {
+    // Replay the slide-in for a newly shown section only.
+    panel.classList.remove("enter");
+    void panel.offsetWidth;
+    panel.classList.add("enter");
+  }
 }
+
+// ---------- the Saved pill and Find a setting ----------
+
+let savedTimer = 0;
+function saved() {
+  const s = $("saved");
+  s.textContent = "Saved";
+  s.classList.add("show");
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => s.classList.remove("show"), 1600);
+}
+
+/** Jumps to the first section whose card or heading holds the typed words, and marks the card. */
+function find() {
+  const q = $("find").value.trim().toLowerCase();
+  if (q.length < 2) return;
+  for (const p of document.querySelectorAll(".panel")) {
+    const hit = [...p.querySelectorAll(".head, .card")].find((c) => !c.hidden && c.textContent.toLowerCase().includes(q));
+    if (!hit) continue;
+    if (location.hash.slice(1) !== p.id) history.replaceState(null, "", `#${p.id}`);
+    show(p.id);
+    hit.classList.add("hit");
+    setTimeout(() => hit.classList.remove("hit"), 1200);
+    return;
+  }
+}
+$("find").addEventListener("input", find);
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 listen("settings-section", (e) => {
   location.hash = e.payload;
@@ -84,7 +121,10 @@ function renderFolders(ul, folders, onChange) {
     rm.type = "button";
     rm.textContent = "Remove";
     rm.setAttribute("aria-label", `Remove ${folderName(f)}`);
-    rm.addEventListener("click", () => onChange(folders.filter((_, j) => j !== i)));
+    rm.addEventListener("click", async () => {
+      await onChange(folders.filter((_, j) => j !== i));
+      saved();
+    });
     li.append(span, rm);
     ul.append(li);
   });
@@ -184,7 +224,37 @@ function renderGeneral(g) {
   const n = (x) => Number(x || 0).toLocaleString();
   $("data-counts").textContent = `${n(g.files)} files found by name · ${n(g.documents)} documents read · ${n(g.described)} photos and videos described.`;
   $("about-version").textContent = g.version;
+  renderMotion(g.motion || "full");
 }
+
+// ---------- appearance: motion ----------
+
+const MOTION_HINT = {
+  full: "Bounces, slides and fades.",
+  calm: "Fades and slides, no bounces.",
+  off: "Nothing moves.",
+};
+
+function renderMotion(m) {
+  const radios = [...document.querySelectorAll("input[name=motion]")];
+  radios.forEach((r) => (r.checked = r.value === m));
+  const at = Math.max(0, radios.findIndex((r) => r.checked));
+  document.querySelector(".seg-ind").style.setProperty("--x", `${at * 66}px`);
+  $("motion-hint").textContent = MOTION_HINT[m] || "";
+}
+
+document.querySelectorAll("input[name=motion]").forEach((r) =>
+  r.addEventListener("change", async () => {
+    document.documentElement.dataset.motion = r.value;
+    renderMotion(r.value);
+    try {
+      renderGeneral(await invoke("settings_set", { set: { motion: r.value } }));
+      saved();
+    } catch (e) {
+      $("motion-hint").textContent = String(e);
+    }
+  }),
+);
 
 async function setShortcut(value) {
   const msg = $("sc-msg");
@@ -194,6 +264,7 @@ async function setShortcut(value) {
     msg.textContent = v === "off" ? "Off. Use the tray icon to search." : "Saved.";
     general.shortcut = v;
     renderGeneral(general);
+    saved();
   } catch (e) {
     msg.className = "msg bad";
     msg.textContent = String(e);
@@ -264,6 +335,7 @@ document.addEventListener("keydown", (e) => {
 async function setSwitch(name, value) {
   try {
     renderGeneral(await invoke("settings_set", { set: { [name]: value } }));
+    saved();
   } catch (e) {
     $("sc-msg").className = "msg bad";
     $("sc-msg").textContent = String(e);
@@ -278,13 +350,17 @@ $("opt-content").addEventListener("change", (e) => setSwitch("content_search", e
 
 $("folders-add").addEventListener("click", async () => {
   const f = await invoke("pick_folder");
-  if (f && general && !general.folders.includes(f)) renderGeneral(await invoke("folders_set", { folders: [...general.folders, f] }));
+  if (f && general && !general.folders.includes(f)) {
+    renderGeneral(await invoke("folders_set", { folders: [...general.folders, f] }));
+    saved();
+  }
 });
 $("exclusions-save").addEventListener("click", async () => {
   const list = $("exclusions").value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   renderGeneral(await invoke("exclusions_set", { exclusions: list }));
   $("exclusions-msg").className = "msg good";
   $("exclusions-msg").textContent = "Saved. Cluvori is reading your folders again.";
+  saved();
 });
 
 // ---------- your data ----------
