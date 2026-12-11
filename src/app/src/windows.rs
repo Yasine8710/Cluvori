@@ -24,11 +24,11 @@ pub fn search_window(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
     let handle = app.clone();
     win.on_window_event(move |e| match e {
-        // Focus loss closes the bar (spec 4.2).
-        WindowEvent::Focused(false) => hide_search(&handle),
+        // Focus loss closes the bar (spec 4.2), through the page so the close animation plays.
+        WindowEvent::Focused(false) => close_search(&handle),
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            hide_search(&handle);
+            close_search(&handle);
         }
         _ => {}
     });
@@ -59,6 +59,21 @@ pub fn show_search(app: &AppHandle) {
     app.state::<crate::AppState>()
         .log
         .event("open", &[("ms", t.elapsed().as_millis() as i64)]);
+}
+
+/// Asks the page to play its close and hide the window (`search_hide`). If the page has not
+/// hidden it a second later, and it did not get focus back meanwhile, the window is hidden here.
+fn close_search(app: &AppHandle) {
+    let Some(win) = app.get_webview_window(SEARCH) else {
+        return;
+    };
+    let _ = tauri::Emitter::emit(&win, "search-close", ());
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        if win.is_visible().unwrap_or(false) && !win.is_focused().unwrap_or(false) {
+            let _ = win.hide();
+        }
+    });
 }
 
 pub fn hide_search(app: &AppHandle) {

@@ -45,7 +45,8 @@ def test_keys_open_reveal_copy_and_move(browser, base):
     assert "Online only" in page.locator(".row").nth(1).inner_text()
     page.keyboard.press("Control+c")
     page.keyboard.press("Control+Enter")
-    page.keyboard.press("ArrowUp")
+    wait_hidden(page, 1)
+    reopen(page)
     page.keyboard.press("Enter")
     acts = calls(page, "result_act")
     assert acts == [
@@ -53,9 +54,61 @@ def test_keys_open_reveal_copy_and_move(browser, base):
         {"path": ROWS[1]["path"], "action": "reveal"},
         {"path": ROWS[0]["path"], "action": "open"},
     ], acts
-    assert len(calls(page, "search_hide")) == 2, "reveal and open close the bar; copy does not"
+    wait_hidden(page, 2)  # reveal and open close the bar; copy does not
+    reopen(page)
     page.keyboard.press("Escape")
-    assert len(calls(page, "search_hide")) == 3
+    wait_hidden(page, 3)
+    close_page(page)
+
+
+def wait_hidden(page, times):
+    """The close animation ran to its end and asked the backend to hide the window."""
+    page.wait_for_selector("#bar.closed", state="attached")
+    assert len(calls(page, "search_hide")) == times
+
+
+def reopen(page):
+    page.evaluate("__emit('search-open')")
+    page.wait_for_selector(".row")
+
+
+def test_open_pops_the_owl_then_stretches_and_close_folds_back(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}})
+    page.evaluate("__emit('search-close')")
+    wait_hidden(page, 1)
+    page.evaluate("__emit('search-open')")
+    assert "pop" in page.get_attribute("#bar", "class"), "the owl pill comes first"
+    page.wait_for_selector("#bar.open")
+    page.fill("#q", "resume")
+    page.wait_for_selector(".results.enter .row")
+    page.keyboard.press("ArrowDown")
+    assert not page.locator(".results.enter").count(), "moving the selection does not replay the slide-in"
+    page.keyboard.press("Escape")
+    assert "fold" in page.get_attribute("#bar", "class")
+    assert len(calls(page, "search_hide")) == 1, "the window stays until the close has played"
+    page.keyboard.press("Escape")  # a second Escape during the close does not hide twice
+    wait_hidden(page, 2)
+    close_page(page)
+
+
+def test_tabs_split_documents_and_pictures_only_when_mixed(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found([pic(1), pic(2), pic(3)] + ROWS), "icons": {}, "thumbs": {}})
+    page.fill("#q", "x")
+    page.wait_for_selector(".row")
+    assert page.locator(".tab").all_inner_texts() == ["All 5", "Documents 2", "Photos and videos 3"]
+    page.click(".tab >> nth=2")
+    page.wait_for_selector(".results.grid")
+    assert page.locator(".row").count() == 3
+    page.click(".tab >> nth=1")
+    assert page.locator(".row").count() == 2 and not page.locator(".results.grid").count()
+    page.keyboard.press("Enter")
+    assert calls(page, "result_act")[-1]["path"] == ROWS[0]["path"], "Enter acts on the shown tab's row"
+    close_page(page)
+
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}})
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    assert page.locator("#tabs").is_hidden(), "documents only: no tabs"
     close_page(page)
 
 
@@ -258,5 +311,7 @@ if __name__ == "__main__":
         test_ai_failure_keeps_rows_and_says_why,
         test_pictures_show_as_a_grid_with_thumbnails_and_captions,
         test_many_rows_grow_the_window_and_none_is_cut,
+        test_open_pops_the_owl_then_stretches_and_close_folds_back,
+        test_tabs_split_documents_and_pictures_only_when_mixed,
         test_mostly_documents_stay_a_list,
     ])

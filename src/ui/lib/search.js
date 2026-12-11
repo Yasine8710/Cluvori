@@ -7,8 +7,16 @@ const list = document.getElementById("results");
 const status = document.getElementById("status");
 const chipsBox = document.getElementById("chips");
 const bar = document.getElementById("bar");
+const tabsBox = document.getElementById("tabs");
 
+/** Every row of the last result; `rows` is what the chosen tab shows. */
+let allRows = [];
 let rows = [];
+let tab = "all";
+const TABS = [["all", "All"], ["docs", "Documents"], ["visual", "Photos and videos"]];
+/** closed → pop → open → fold → gone → closed (design C, the capsule). */
+let phase = "closed";
+let phaseTimers = [];
 let sel = 0;
 let seq = 0;
 let found = null;
@@ -108,9 +116,11 @@ function gridMode() {
   return rows.length >= 3 && rows.filter((r) => r.visual).length / rows.length >= GRID_SHARE;
 }
 
-function render() {
+/** `enter` plays the rows' slide-in: only for new results, not for a moved selection. */
+function render(enter = false) {
   list.replaceChildren();
   list.classList.toggle("grid", gridMode());
+  list.classList.toggle("enter", enter);
   rows.forEach((r, i) => {
     const li = document.createElement("li");
     li.className = "row";
@@ -119,6 +129,7 @@ function render() {
     li.setAttribute("aria-selected", String(i === sel));
     li.draggable = true;
     li.dataset.i = i;
+    li.style.setProperty("--i", String(Math.min(i, 12)));
 
     const img = document.createElement("img");
     img.className = r.visual && thumbs[r.path] ? "icon thumb" : "icon";
@@ -223,6 +234,40 @@ function fit() {
   }
 }
 
+function applyTab() {
+  rows = tab === "all" ? allRows : allRows.filter((r) => (tab === "visual") === Boolean(r.visual));
+}
+
+/** Tabs only when the result mixes documents with pictures or videos. */
+function renderTabs() {
+  const visual = allRows.filter((r) => r.visual).length;
+  const docs = allRows.length - visual;
+  tabsBox.replaceChildren();
+  tabsBox.hidden = !(visual && docs);
+  if (tabsBox.hidden) {
+    tab = "all";
+    return;
+  }
+  const count = { all: allRows.length, docs, visual };
+  for (const [id, label] of TABS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tab";
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(id === tab));
+    b.textContent = `${label} ${count[id]}`;
+    b.addEventListener("click", () => {
+      tab = id;
+      sel = 0;
+      applyTab();
+      renderTabs();
+      render(true);
+      q.focus();
+    });
+    tabsBox.append(b);
+  }
+}
+
 function renderChips() {
   chipsBox.replaceChildren();
   for (const c of (found && found.chips) || []) {
@@ -246,10 +291,12 @@ function renderChips() {
 
 function show(res) {
   found = res;
-  rows = res.rows || [];
+  allRows = res.rows || [];
   sel = 0;
+  renderTabs();
+  applyTab();
   renderChips();
-  render();
+  render(true);
   loadIcons();
   loadThumbs();
 }
@@ -259,7 +306,7 @@ async function run() {
   const text = q.value;
   clearTimeout(describeTimer);
   describeTimer = 0;
-  asking = false;
+  setAsking(false);
   const res = await invoke("search", { text });
   if (mine !== seq || !res) return; // a newer keystroke won
   show(res);
@@ -274,12 +321,22 @@ async function run() {
 async function runDescribe(mine = seq) {
   clearTimeout(describeTimer);
   describeTimer = 0;
-  asking = true;
+  setAsking(true);
   renderStatus();
   const res = await invoke("describe", { text: q.value, locale: navigator.language || "en" });
   if (mine !== seq || !res) return;
-  asking = false;
+  setAsking(false);
   show(res);
+  // The owl hops when the AI's answer lands; restarting the class restarts the hop.
+  bar.classList.remove("found");
+  void bar.offsetWidth;
+  bar.classList.add("found");
+}
+
+/** The owl looks around while Gemini works. */
+function setAsking(on) {
+  asking = on;
+  bar.classList.toggle("asking", on);
 }
 
 async function dropChip(c) {
@@ -296,16 +353,57 @@ async function act(action, i = sel) {
   if (!r) return;
   try {
     await invoke("result_act", { path: r.path, action });
-    if (action !== "copy") invoke("search_hide");
+    if (action !== "copy") closeBar();
     else flash("Path copied");
   } catch (e) {
     if (e === "gone") {
-      rows.splice(i, 1);
+      allRows = allRows.filter((x) => x !== r);
+      renderTabs();
+      applyTab();
       sel = Math.min(sel, Math.max(0, rows.length - 1));
       render();
       flash("That file was moved or deleted.");
     }
   }
+}
+
+// ---------- open and close ----------
+
+function setPhase(p) {
+  bar.classList.remove("closed", "pop", "open", "fold", "gone");
+  bar.classList.add(p);
+  phase = p;
+}
+
+function later(ms, f) {
+  phaseTimers.push(setTimeout(f, ms));
+}
+
+function openBar() {
+  phaseTimers.forEach(clearTimeout);
+  phaseTimers = [];
+  bar.classList.remove("ready");
+  setPhase("pop");
+  later(130, () => setPhase("open"));
+  later(420, () => bar.classList.add("ready"));
+}
+
+/** Plays the close (body folds, bar shrinks to the owl, the owl pops out), then hides the window. */
+function closeBar() {
+  if (phase === "closed") {
+    invoke("search_hide");
+    return;
+  }
+  if (phase === "fold" || phase === "gone") return;
+  phaseTimers.forEach(clearTimeout);
+  phaseTimers = [];
+  setPhase("fold");
+  later(380, () => setPhase("gone"));
+  later(540, () => {
+    bar.classList.remove("ready");
+    setPhase("closed");
+    invoke("search_hide");
+  });
 }
 
 function flash(text) {
@@ -330,7 +428,7 @@ q.addEventListener("input", run);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
-    invoke("search_hide");
+    closeBar();
   } else if (e.key === "ArrowDown") {
     e.preventDefault();
     move(columns());
@@ -374,10 +472,13 @@ list.addEventListener("dragstart", (e) => {
 });
 
 listen("search-open", () => {
+  openBar();
   q.focus();
   q.select();
   run();
 });
+// Focus moved away (spec 4.2): the backend asks for the close instead of hiding at once.
+listen("search-close", closeBar);
 listen("names-progress", (ev) => {
   if (!found) return;
   Object.assign(found, ev.payload);
