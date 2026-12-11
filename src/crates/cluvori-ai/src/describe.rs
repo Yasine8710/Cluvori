@@ -20,8 +20,9 @@ pub struct Look {
 
 const SYSTEM: &str = "You describe pictures so a person can find them later by typing what they \
 remember. For each image, identified by the id written before it, return one JSON object: \
-caption (one plain English sentence: main subject, setting, notable colors), tags (up to 10 \
-lowercase English words: objects, animals, places, activities, colors, season), text_in_image \
+caption (one plain English sentence: main subject, setting, notable colors), tags (up to 12 \
+lowercase English words: objects, animals, places, activities, colors, season, and the general word \
+for each, like dog and animal, roses and flowers, car and vehicle), text_in_image \
 (words clearly readable in the picture, else empty), kind (photo, screenshot, document, drawing \
 or other). Do not guess names of people. Return a JSON array with one object per image.";
 

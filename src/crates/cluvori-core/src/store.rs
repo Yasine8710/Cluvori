@@ -480,15 +480,32 @@ const STOP: &[&str] = &[
 ];
 
 /// `the 30 day notice` -> `"30"* AND "day"* AND "notice"*` (or joined with OR). None when no words.
+/// Plurals drop their ending first, so `mountains` also finds `mountain` (`"mountain"*`).
 pub fn match_expr(query: &str, join: &str) -> Option<String> {
     let f = fold(query);
-    let all: Vec<&str> = words(&f).take(12).collect();
+    let all: Vec<&str> = words(&f).take(20).collect();
     let kept: Vec<&str> = all.iter().copied().filter(|w| !STOP.contains(w)).collect();
-    let terms: Vec<String> = if kept.is_empty() { all } else { kept }
-        .iter()
-        .map(|w| format!("\"{}\"*", w.replace('"', "")))
-        .collect();
+    let mut terms: Vec<String> = Vec::new();
+    for w in if kept.is_empty() { all } else { kept } {
+        let t = format!("\"{}\"*", singular(w).replace('"', ""));
+        if !terms.contains(&t) {
+            terms.push(t);
+        }
+    }
     (!terms.is_empty()).then(|| terms.join(join))
+}
+
+/// English and French plural endings off (`expenses` -> `expense`, `gateaux` -> `gateau`), so the
+/// prefix match also finds the singular. Short words and `ss` are left alone.
+fn singular(w: &str) -> &str {
+    if w.chars().count() < 4 || w.ends_with("ss") {
+        return w;
+    }
+    match w.strip_suffix('s') {
+        Some(s) => s,
+        None if w.ends_with("aux") || w.ends_with("eux") => &w[..w.len() - 1],
+        None => w,
+    }
 }
 
 /// Like `snippet_of`, but finds the match in the stored folded text and folds the original only
@@ -595,6 +612,24 @@ mod tests {
             .contains("facture"));
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plurals_find_the_singular() {
+        assert_eq!(singular("mountains"), "mountain");
+        assert_eq!(singular("expenses"), "expense");
+        assert_eq!(singular("gateaux"), "gateau");
+        assert_eq!(singular("glass"), "glass");
+        assert_eq!(singular("bus"), "bus");
+        assert_eq!(
+            match_expr("the mountains mountain", " OR ").as_deref(),
+            Some("\"mountain\"*")
+        );
+        let st = Store::in_memory().unwrap();
+        st.put_text(r"C:\a.txt", 1, 0, Some("A walk up the mountain."))
+            .unwrap();
+        let hits = st.search_content("mountains", 5).unwrap();
+        assert_eq!(hits.len(), 1);
     }
 
     #[test]

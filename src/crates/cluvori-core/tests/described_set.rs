@@ -4,8 +4,8 @@
 use cluvori_core::eval::{found, table, Set};
 use cluvori_core::query::FindQuery;
 
-/// Measured on 2026-12-11 before any change to described search.
-const FLOOR: usize = 36;
+/// 36 measured on 2026-12-11 before any change; 37 with plural forms (#53).
+const FLOOR: usize = 37;
 
 #[test]
 fn described_set_does_not_drop_below_the_floor() {
