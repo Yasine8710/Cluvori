@@ -17,35 +17,40 @@ src/
   Cargo.toml                  workspace
   crates/cluvori-core/        pure logic, no OS calls, fully unit-tested
     query.rs                  FindQuery, validation, date clamp, kind -> extensions
-    normalize.rs              case, accents, Arabic forms, trigrams
-    rank.rs                   scoring
-    extract.rs                docx/xlsx/pptx (zip + xml), plain text, PDF text
-    gemini.rs                 request/response shapes, function declarations, prompts
+    normalize.rs              case, accents, Arabic forms
+    names.rs                  in-memory name index
+    rank.rs                   scoring and merging of names, content, looks
+    extract.rs                docx/xlsx/pptx (zip + xml), plain text, PDF text (lopdf)
+    store.rs                  SQLite schema and queries
+    tap.rs, shortcut.rs       double-tap detector, combo parsing
+    settings.rs, log.rs       settings file, privacy-safe log
   crates/cluvori-win/         Windows-only code
     walk.rs                   folder walk with exclusions
-    watch.rs                  ReadDirectoryChangesW
-    thumb.rs                  shell thumbnails -> 512 px JPEG, no metadata
-    open.rs                   open, reveal, drag-out
+    watch.rs                  file watcher (notify), 2 s batches
+    thumb.rs                  shell thumbnails -> 512 px JPEG, video frame sheets
+    shell.rs                  open, reveal, copy path, icons
     keys.rs                   Credential Manager
-    hotkey.rs                 double-tap hook + RegisterHotKey, conflict check
+    hook.rs                   low-level keyboard/mouse hook for the double tap
+    autostart.rs, folders.rs, power.rs, process.rs
+  crates/cluvori-ai/          Gemini REST: find (described search), describe (looks), fake server
   app/                        Tauri app: tray, windows, commands, background jobs
-    store.rs                  SQLite schema and queries
-    indexer.rs                content job
-    describer.rs              look job (queue, batches, quota)
-    search.rs                 the search command, tier 0 and tier 1
+    names.rs                  walk + watcher -> name index
+    content.rs                content job
+    looks.rs                  look job (queue, batches, quota)
+    search.rs, ai.rs          the search commands, tier 0 and tier 1
   ui/                         search.html, settings.html, welcome.html
-tests/                        fixtures, UI harness, live-checklist.md
+tests/                        UI harness, live-checklist.md
 scripts/check.ps1             the gate: fmt, clippy, tests, UI tests
 ```
 
 ## 3. Data
 
-Location: `%LocalAppData%\Cluvori\`. Deleting the folder resets Cluvori.
+Location: `%LocalAppData%\Cluvori\`. The installer puts the app in the same folder, so Settings > Delete index empties the database instead of deleting the folder. Uninstall with "Delete the application data" ticked removes the folder and the Gemini key.
 
 - **Names (memory):** path, name, normalised name, extension, size, modified time. About 2 MB for 27,000 files. Rebuilt by a walk at start (Teko measured 420-510 ms for 26,743 files on the owner's PC) and kept fresh by the watcher.
 - **`cluvori.db`:**
   - `files(id, path, size, mtime, kind, content_state, look_state)`: one row per file that has text or a look.
-  - `content` FTS5 (trigram tokenizer): extracted text per file.
+  - `content` FTS5 (unicode61 tokenizer over our own folded text; the original text is kept for snippets): extracted text per file.
   - `looks(file_id, caption, tags, text_in_image, model, described_at)` plus a `looks_fts` FTS5 table over caption, tags and text.
   - `quota(day, requests, tokens)`: the look job's daily use.
 - Change detection: a file is re-read only when size or mtime changed. A file that disappears loses its rows.
@@ -82,7 +87,7 @@ Image tokens depend on the model and `media_resolution` (Gemini 3: LOW 280, MEDI
 
 ## 6. Content pipeline
 
-Background, below-normal priority, paused on battery. Order: Documents, Desktop, Downloads, then others. Extractors live in `cluvori-core` and take bytes, so they are unit-tested without files. PDF text layer through a pure-Rust crate (pick and verify in the issue); scanned PDFs and text inside pictures without look mode are out of 0.1 (OCR is a later issue).
+Background, below-normal priority, paused on battery. Order: Documents, Desktop, Downloads, then others. Extractors live in `cluvori-core` and take bytes, so they are unit-tested without files. PDF text layer through lopdf (2.2x faster than pdf-extract on 20 real PDFs, same text); scanned PDFs and text inside pictures without look mode are out of 0.1 (OCR is a later issue).
 
 ## 7. Performance budgets
 
