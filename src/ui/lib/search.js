@@ -471,14 +471,14 @@ list.addEventListener("dragstart", (e) => {
   invoke("drag_out", { path: rows[li.dataset.i].path });
 });
 
-listen("search-open", () => {
+const opened = listen("search-open", () => {
   openBar();
   q.focus();
   q.select();
   run();
 });
 // Focus moved away (spec 4.2): the backend asks for the close instead of hiding at once.
-listen("search-close", closeBar);
+const closing = listen("search-close", closeBar);
 listen("names-progress", (ev) => {
   if (!found) return;
   Object.assign(found, ev.payload);
@@ -494,3 +494,5 @@ listen("content-progress", (ev) => {
 new ResizeObserver(fit).observe(bar);
 q.focus();
 run();
+// The bar is made for each open (low idle RAM): ask to be shown once the open can be heard.
+Promise.all([opened, closing]).then(() => invoke("search_ready"));

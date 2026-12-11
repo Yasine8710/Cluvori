@@ -214,6 +214,15 @@ def test_enter_on_a_fresh_description_asks_instead_of_opening(browser, base):
     close_page(page)
 
 
+def test_page_asks_to_be_shown_once_it_listens(browser, base):
+    # The bar is made for each open (low idle RAM): the backend shows it on this call only.
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}})
+    page.wait_for_timeout(200)
+    assert len(calls(page, "search_ready")) == 1
+    assert "search-open" in page.evaluate("Object.keys(window.__handlers)")
+    close_page(page)
+
+
 def test_plain_names_never_ask(browser, base):
     page = open_page(browser, base, "search.html", {"search": found(ROWS), "icons": {}, "wants_describe": False})
     page.fill("#q", "budget")
@@ -307,6 +316,7 @@ if __name__ == "__main__":
         test_content_rows_show_a_marked_snippet,
         test_description_asks_once_after_idle_and_shows_chips,
         test_enter_on_a_fresh_description_asks_instead_of_opening,
+        test_page_asks_to_be_shown_once_it_listens,
         test_plain_names_never_ask,
         test_ai_failure_keeps_rows_and_says_why,
         test_pictures_show_as_a_grid_with_thumbnails_and_captions,

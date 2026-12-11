@@ -61,6 +61,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             windows::search_hide,
+            windows::search_ready,
             windows::search_resize,
             shortcut::shortcut_status,
             shortcut::shortcut_set,
@@ -100,7 +101,6 @@ fn main() {
             let folders = lock(&state.settings).folders.len() as i64;
             state.log.event("start", &[("folders", folders)]);
             tray(app)?;
-            windows::search_window(app.handle())?;
             shortcut::start(app.handle());
             shortcut::apply_saved(app.handle());
             names::watch(app.handle());
