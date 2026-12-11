@@ -1,6 +1,10 @@
-//! The windows: search bar (made once, hidden between uses so it opens fast) and settings
+//! The windows: search bar (made on each open and destroyed when it closes, so an idle Cluvori
+//! holds no browser engine: owner's choice, low idle RAM over an instant open) and settings
 //! (made when opened, destroyed when closed).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -16,7 +20,14 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
                             --disable-gpu-rasterization";
 const BAR_H: f64 = 520.0;
 
-pub fn search_window(app: &AppHandle) -> tauri::Result<()> {
+/// The bar's page has loaded and listens (`search_ready`); false while it loads.
+static READY: AtomicBool = AtomicBool::new(false);
+/// The bar is on screen: from then on, focus loss closes it.
+static SHOWN: AtomicBool = AtomicBool::new(false);
+/// When the open was asked, for the `open` log line (it includes the page load).
+static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn search_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let win = WebviewWindowBuilder::new(app, SEARCH, WebviewUrl::App("search.html".into()))
         .title("Cluvori")
         .additional_browser_args(BROWSER_ARGS)
@@ -31,26 +42,36 @@ pub fn search_window(app: &AppHandle) -> tauri::Result<()> {
         // Rows are dragged out by Windows' own drag (drag_out); the webview's handler is off.
         .disable_drag_drop_handler()
         .build()?;
-    rest(&win, true);
     let handle = app.clone();
     win.on_window_event(move |e| match e {
         // Focus loss closes the bar (spec 4.2), through the page so the close animation plays.
-        WindowEvent::Focused(false) => close_search(&handle),
+        // A new window reports focus loss while it is made: only a shown bar closes on it.
+        WindowEvent::Focused(false) if SHOWN.load(Ordering::SeqCst) => close_search(&handle),
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             close_search(&handle);
         }
         _ => {}
     });
-    Ok(())
+    Ok(win)
 }
 
-/// Shows the bar at the top centre of the monitor with the pointer, focused.
+/// Shows the bar at the top centre of the monitor with the pointer, focused. With no bar yet,
+/// makes it; its page calls `search_ready` once loaded, which shows it.
 pub fn show_search(app: &AppHandle) {
-    let t = std::time::Instant::now();
-    let Some(win) = app.get_webview_window(SEARCH) else {
-        return;
+    let win = match app.get_webview_window(SEARCH) {
+        Some(w) if READY.load(Ordering::SeqCst) => w,
+        // Still loading: it shows itself when ready.
+        Some(_) => return,
+        None => {
+            *crate::lock(&ASKED) = Some(Instant::now());
+            if search_window(app).is_err() {
+                crate::lock(&ASKED).take();
+            }
+            return;
+        }
     };
+    let t = crate::lock(&ASKED).take().unwrap_or_else(Instant::now);
     if let Ok(p) = app.cursor_position() {
         if let Ok(Some(m)) = app.monitor_from_point(p.x, p.y) {
             let area = m.work_area();
@@ -61,15 +82,22 @@ pub fn show_search(app: &AppHandle) {
             let _ = win.set_position(PhysicalPosition::new(x, y));
         }
     }
-    rest(&win, false);
     let _ = win.show();
     let _ = win.set_focus();
+    SHOWN.store(true, Ordering::SeqCst);
     let _ = tauri::Emitter::emit(&win, "search-open", ());
     // The welcome window's "try it" box listens for this.
     let _ = tauri::Emitter::emit(app, "search-opened", ());
     app.state::<crate::AppState>()
         .log
         .event("open", &[("ms", t.elapsed().as_millis() as i64)]);
+}
+
+/// The bar's page has loaded and its listeners are in place: show it.
+#[tauri::command]
+pub fn search_ready(app: AppHandle) {
+    READY.store(true, Ordering::SeqCst);
+    show_search(&app);
 }
 
 /// Asks the page to play its close and hide the window (`search_hide`). If the page has not
@@ -93,48 +121,13 @@ pub fn hide_search(app: &AppHandle) {
     }
 }
 
+/// Closing destroys the bar: with no page left, WebView2's processes end and their memory goes
+/// back to Windows.
 fn hide(win: &WebviewWindow) {
+    READY.store(false, Ordering::SeqCst);
+    SHOWN.store(false, Ordering::SeqCst);
     let _ = win.hide();
-    rest(win, true);
-}
-
-/// The hidden bar costs little: WebView2 drops its caches and suspends the page (renderer and
-/// GPU memory go back to Windows). Showing wakes it before the window appears, in well under a
-/// frame, so the open stays instant.
-fn rest(win: &WebviewWindow, resting: bool) {
-    let _ = win.with_webview(move |w| unsafe {
-        use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_19, ICoreWebView2_3, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-        };
-        use windows::core::Interface;
-        let ctl = w.controller();
-        let Ok(core) = ctl.CoreWebView2() else {
-            return;
-        };
-        let c3 = core.cast::<ICoreWebView2_3>().ok();
-        if !resting {
-            if let Some(c3) = &c3 {
-                let _ = c3.Resume();
-            }
-        }
-        // TrySuspend needs the webview marked invisible first.
-        let _ = ctl.SetIsVisible(!resting);
-        if let Ok(c19) = core.cast::<ICoreWebView2_19>() {
-            let _ = c19.SetMemoryUsageTargetLevel(if resting {
-                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-            } else {
-                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-            });
-        }
-        if resting {
-            if let Some(c3) = &c3 {
-                let done =
-                    webview2_com::TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(())));
-                let _ = c3.TrySuspend(&done);
-            }
-        }
-    });
+    let _ = win.destroy();
 }
 
 #[tauri::command]

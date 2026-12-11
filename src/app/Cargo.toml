@@ -26,8 +26,3 @@ serde_json.workspace = true
 cluvori-core.workspace = true
 cluvori-win.workspace = true
 cluvori-ai.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-# Already in the tree through wry: the hidden bar's WebView2 memory level and suspend.
-webview2-com = "0.39"
-windows.workspace = true
