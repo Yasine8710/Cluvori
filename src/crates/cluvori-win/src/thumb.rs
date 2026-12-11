@@ -57,17 +57,26 @@ pub fn small(path: &Path, side: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// A video's picture for look mode (issue #20): frames at 10, 50 and 90 % side by side in one
-/// 512 px wide image, so one picture shows its start, middle and end. Falls back to the shell's
-/// single frame when Windows cannot open the video for editing.
+/// A video's picture for look mode (issues #20, #55): evenly spaced frames in one image, 3 in a
+/// row for a short video, a grid of 6 or 9 for a longer one (`frame_count`), so one picture
+/// shows the whole video at the same cost. Falls back to the shell's single frame when Windows
+/// cannot open the video for editing.
 pub fn video_sheet(path: &Path) -> Option<Vec<u8>> {
-    frames(path, 3)
-        .and_then(|f| sheet(&f))
-        .or_else(|| jpeg(path))
+    frames(path).and_then(|f| sheet(&f)).or_else(|| jpeg(path))
 }
 
-/// `n` evenly spaced frames, each at most 512 px wide, through Windows.Media.Editing.
-fn frames(path: &Path, n: usize) -> Option<Vec<image::RgbImage>> {
+/// Frames for a video this many seconds long: 3 up to a minute, 6 up to 10 minutes, then 9.
+/// shortcut: evenly spaced, no scene-change detection; add it if live checks miss moments.
+pub fn frame_count(secs: i64) -> usize {
+    match secs {
+        ..=60 => 3,
+        61..=600 => 6,
+        _ => 9,
+    }
+}
+
+/// Evenly spaced frames (`frame_count`), each at most 512 px wide, through Windows.Media.Editing.
+fn frames(path: &Path) -> Option<Vec<image::RgbImage>> {
     use windows::Media::Editing::{MediaClip, MediaComposition, VideoFramePrecision};
     use windows::Storage::StorageFile;
     use windows::Storage::Streams::DataReader;
@@ -80,12 +89,13 @@ fn frames(path: &Path, n: usize) -> Option<Vec<image::RgbImage>> {
     if dur <= 0 {
         return None;
     }
+    let n = frame_count(dur / 10_000_000);
     let comp = MediaComposition::new().ok()?;
     comp.Clips().ok()?.Append(&clip).ok()?;
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
         let at = windows::Foundation::TimeSpan {
-            Duration: dur * (1 + 4 * i as i64) / (2 + 4 * (n as i64 - 1)).max(1),
+            Duration: dur * (1 + 2 * i as i64) / (2 * n as i64),
         };
         let img = comp
             .GetThumbnailAsync(at, MAX_SIDE as i32, 0, VideoFramePrecision::NearestKeyFrame)
@@ -102,8 +112,18 @@ fn frames(path: &Path, n: usize) -> Option<Vec<image::RgbImage>> {
     Some(out)
 }
 
-/// Frames side by side, scaled to share one height, at most 512 px wide in total.
+/// Frames in time order, 3 a row, scaled to share one height, at most 512 px wide in total.
 fn sheet(frames: &[image::RgbImage]) -> Option<Vec<u8>> {
+    let canvas = grid(frames)?;
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY)
+        .encode_image(&canvas)
+        .ok()?;
+    Some(out)
+}
+
+fn grid(frames: &[image::RgbImage]) -> Option<image::RgbImage> {
+    const GAP: u32 = 4;
     let h = frames.iter().map(|f| f.height()).min()?.max(1);
     let scaled: Vec<image::RgbImage> = frames
         .iter()
@@ -116,33 +136,60 @@ fn sheet(frames: &[image::RgbImage]) -> Option<Vec<u8>> {
             )
         })
         .collect();
-    let w: u32 = scaled.iter().map(|f| f.width()).sum::<u32>() + 4 * (scaled.len() as u32 - 1);
-    let mut canvas = image::RgbImage::from_pixel(w, h, image::Rgb([255, 255, 255]));
-    let mut x = 0;
-    for f in &scaled {
-        image::imageops::overlay(&mut canvas, f, x as i64, 0);
-        x += f.width() + 4;
+    let rows: Vec<&[image::RgbImage]> = scaled.chunks(3).collect();
+    let row_w = |r: &[image::RgbImage]| {
+        r.iter().map(|f| f.width()).sum::<u32>() + GAP * (r.len() as u32 - 1)
+    };
+    let w = rows.iter().map(|r| row_w(r)).max()?;
+    let total_h = h * rows.len() as u32 + GAP * (rows.len() as u32 - 1);
+    let mut canvas = image::RgbImage::from_pixel(w, total_h, image::Rgb([255, 255, 255]));
+    for (ri, r) in rows.iter().enumerate() {
+        let mut x = 0;
+        for f in *r {
+            image::imageops::overlay(&mut canvas, f, x as i64, (ri as u32 * (h + GAP)) as i64);
+            x += f.width() + GAP;
+        }
     }
-    let canvas = if w > MAX_SIDE {
+    Some(if w > MAX_SIDE {
         image::imageops::resize(
             &canvas,
             MAX_SIDE,
-            (h * MAX_SIDE / w).max(1),
+            (total_h * MAX_SIDE / w).max(1),
             image::imageops::FilterType::Triangle,
         )
     } else {
         canvas
-    };
-    let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, QUALITY)
-        .encode_image(&canvas)
-        .ok()?;
-    Some(out)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frames_grow_with_length() {
+        assert_eq!(frame_count(5), 3);
+        assert_eq!(frame_count(60), 3);
+        assert_eq!(frame_count(61), 6);
+        assert_eq!(frame_count(600), 6);
+        assert_eq!(frame_count(3 * 3600), 9);
+    }
+
+    #[test]
+    fn grid_is_three_a_row_and_512_wide() {
+        let f = image::RgbImage::from_pixel(320, 180, image::Rgb([9, 9, 9]));
+        let one_row = grid(&vec![f.clone(); 3]).unwrap();
+        assert_eq!(one_row.width(), MAX_SIDE);
+        let two_rows = grid(&vec![f.clone(); 6]).unwrap();
+        let three_rows = grid(&vec![f; 9]).unwrap();
+        assert_eq!(two_rows.width(), MAX_SIDE);
+        // Rows stack: each row as tall as the single row, plus the gap.
+        assert!(
+            two_rows.height() > one_row.height() * 2 - 2
+                && two_rows.height() < one_row.height() * 2 + 6
+        );
+        assert!(three_rows.height() > one_row.height() * 3 - 3);
+    }
 
     /// A real JPEG with an EXIF block holding a GPS tag, made by hand.
     fn jpeg_with_gps(path: &Path) {
@@ -246,7 +293,7 @@ mod bench {
             let t = std::time::Instant::now();
             let p = std::path::Path::new(&e.path);
             let j = if matches!(e.ext.as_str(), "mp4" | "mov" | "mkv" | "avi" | "wmv") {
-                super::frames(p, 3).and_then(|f| super::sheet(&f))
+                super::frames(p).and_then(|f| super::sheet(&f))
             } else {
                 super::jpeg(p)
             };
