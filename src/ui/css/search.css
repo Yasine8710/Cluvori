@@ -7,7 +7,9 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
   box-shadow: 0 18px 48px rgb(22 19 13 / 0.22), 0 2px 6px rgb(22 19 13 / 0.10);
   display: flex;
   flex-direction: column;
-  max-height: calc(100% - 20px);
+  /* Fixed cap (window max 520 - margins), never the window's height: the window sizes itself
+     from this card, so a cap tied to the window would keep it at its last, smaller size. */
+  max-height: 500px;
   overflow: hidden;
 }
 .field { display: flex; align-items: center; gap: 12px; padding: 14px 18px; }
@@ -24,7 +26,8 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .field:focus-within { box-shadow: inset 0 -3px 0 var(--sun); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px; }
 .chips:not(:empty) { padding-bottom: 10px; }
-.results { list-style: none; margin: 0; padding: 0 8px; overflow-y: auto; }
+.results { list-style: none; margin: 0; padding: 0 8px; overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+.field, .chips, .status { flex: none; }
 .results:not(:empty) { padding-bottom: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 .status { color: var(--ink-3); font-size: 12px; padding: 0 18px; }
 .status:not(:empty) { padding-bottom: 10px; }
