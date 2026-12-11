@@ -34,7 +34,7 @@ A described search sends your sentence to Google Gemini once. Gemini turns it in
 
 ### Photos and videos
 
-To find a picture by what is in it, Cluvori needs a short description of each one. That is **look mode**, and it is off until you turn it on. It sends a small copy of each photo, or three frames of each video, to Gemini once and keeps only the text description on your PC.
+To find a picture by what is in it, Cluvori needs a short description of each one. That is **look mode**, and it is off until you turn it on. It sends a small copy of each photo, or three frames of each video, to Gemini once and keeps only the text description on your PC. The description is sent back once more, as text, to make a small meaning vector (about 256 bytes), so "puppy" finds a photo described as "a dog".
 
 <img src="assets/screens/photo-consent.png" alt="The look mode consent screen" width="600">
 

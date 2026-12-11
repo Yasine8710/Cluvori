@@ -101,6 +101,12 @@ impl Store {
             // Plain rows stay readable (`unpack`): the next start tries again.
             let _ = db.execute_batch("ROLLBACK");
         }
+        // Meaning vectors of picture descriptions (issue #54): an added table, no rewrite.
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS look_vecs(
+                file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+                v BLOB NOT NULL);",
+        )?;
         debug_assert_eq!(SCHEMA_VERSION, 2);
         Ok(Store { db })
     }
@@ -193,6 +199,8 @@ impl Store {
             .execute("DELETE FROM looks_fts WHERE rowid = ?1", [id])?;
         self.db
             .execute("DELETE FROM looks WHERE file_id = ?1", [id])?;
+        self.db
+            .execute("DELETE FROM look_vecs WHERE file_id = ?1", [id])?;
         let state = match look {
             Some(l) => {
                 let tags = l.tags.join(" ");
@@ -297,8 +305,59 @@ impl Store {
     /// Settings > Delete descriptions (spec 7.2).
     pub fn clear_looks(&self) -> rusqlite::Result<()> {
         self.db.execute_batch(
-            "DELETE FROM looks_fts; DELETE FROM looks; UPDATE files SET look_state = 0;",
+            "DELETE FROM look_vecs; DELETE FROM looks_fts; DELETE FROM looks;
+             UPDATE files SET look_state = 0;",
         )
+    }
+
+    /// Descriptions without a meaning vector yet, newest first: (file id, caption, tags, text).
+    pub fn pending_vecs(
+        &self,
+        limit: usize,
+    ) -> rusqlite::Result<Vec<(i64, String, String, String)>> {
+        let mut st = self.db.prepare(
+            "SELECT l.file_id, l.caption, l.tags, l.text_in_image FROM looks l
+             LEFT JOIN look_vecs v ON v.file_id = l.file_id
+             WHERE v.file_id IS NULL ORDER BY l.described_at DESC LIMIT ?1",
+        )?;
+        let rows = st.query_map([limit as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?;
+        rows.collect()
+    }
+
+    /// Whether any picture has a meaning vector (else a sentence is not embedded at all).
+    pub fn has_vecs(&self) -> bool {
+        self.db
+            .query_row("SELECT EXISTS(SELECT 1 FROM look_vecs)", [], |r| r.get(0))
+            .unwrap_or(false)
+    }
+
+    pub fn put_vec(&self, file_id: i64, v: &[i8]) -> rusqlite::Result<()> {
+        let bytes: Vec<u8> = v.iter().map(|&x| x as u8).collect();
+        self.db.execute(
+            "INSERT OR REPLACE INTO look_vecs(file_id, v) VALUES(?1, ?2)",
+            params![file_id, bytes],
+        )?;
+        Ok(())
+    }
+
+    /// Pictures whose description is closest in meaning to `q`, closest first, with similarity.
+    /// shortcut: scans every vector (about 8 MB at 30k pictures); add an index past 200k.
+    pub fn nearest(&self, q: &[i8], limit: usize) -> rusqlite::Result<Vec<(String, f32)>> {
+        let mut st = self
+            .db
+            .prepare("SELECT f.path, v.v FROM look_vecs v JOIN files f ON f.id = v.file_id")?;
+        let mut out: Vec<(String, f32)> = st
+            .query_map([], |r| {
+                let b: Vec<u8> = r.get(1)?;
+                let v: Vec<i8> = b.into_iter().map(|x| x as i8).collect();
+                Ok((r.get::<_, String>(0)?, crate::vector::similarity(q, &v)))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        out.sort_by(|a, b| b.1.total_cmp(&a.1));
+        out.truncate(limit);
+        Ok(out)
     }
 
     /// Forgets a file: its row, text and description.
@@ -612,6 +671,41 @@ mod tests {
             .contains("facture"));
         drop(s);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vectors_follow_their_description() {
+        let s = Store::in_memory().unwrap();
+        let row = |c: &str| LookRow {
+            caption: c.into(),
+            tags: vec!["dog".into()],
+            text_in_image: String::new(),
+            kind: "photo".into(),
+            model: "m".into(),
+        };
+        s.put_look(r"C:\p\a.jpg", 1, 0, Some(&row("A dog.")), 10)
+            .unwrap();
+        s.put_look(r"C:\p\b.jpg", 1, 0, Some(&row("A cat.")), 20)
+            .unwrap();
+        let todo = s.pending_vecs(10).unwrap();
+        assert_eq!(todo.len(), 2);
+        assert_eq!(todo[0].1, "A cat.");
+        assert!(!s.has_vecs());
+        s.put_vec(todo[0].0, &[0, 127]).unwrap();
+        s.put_vec(todo[1].0, &[127, 0]).unwrap();
+        assert!(s.pending_vecs(10).unwrap().is_empty() && s.has_vecs());
+        let near = s.nearest(&[127, 0], 5).unwrap();
+        assert_eq!(near[0].0, r"C:\p\a.jpg");
+        assert!(near[0].1 > 0.99 && near[1].1.abs() < 0.01);
+        // A new description drops the old vector; forgetting the file drops it too.
+        s.put_look(r"C:\p\a.jpg", 1, 0, Some(&row("A puppy.")), 30)
+            .unwrap();
+        assert_eq!(s.pending_vecs(10).unwrap().len(), 1);
+        s.forget(r"C:\p\b.jpg").unwrap();
+        assert!(s.nearest(&[127, 0], 5).unwrap().is_empty());
+        s.put_vec(s.pending_vecs(1).unwrap()[0].0, &[1, 1]).unwrap();
+        s.clear_looks().unwrap();
+        assert!(s.nearest(&[127, 0], 5).unwrap().is_empty());
     }
 
     #[test]

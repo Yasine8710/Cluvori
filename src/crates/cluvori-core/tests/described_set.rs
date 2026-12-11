@@ -4,12 +4,16 @@
 use cluvori_core::eval::{found, table, Set};
 use cluvori_core::query::FindQuery;
 
-/// 36 measured on 2026-12-11 before any change; 37 with plural forms (#53).
-const FLOOR: usize = 37;
+/// 36 measured on 2026-12-11 before any change; 37 with plural forms (#53); 38 with meaning
+/// vectors for pictures (#54).
+const FLOOR: usize = 38;
 
 #[test]
 fn described_set_does_not_drop_below_the_floor() {
-    let set = Set::from_json(include_str!("../../../../tests/fixtures/described.json"));
+    let set = Set::from_json(include_str!("../../../../tests/fixtures/described.json"))
+        .with_vectors(include_str!(
+            "../../../../tests/fixtures/described_vectors.json"
+        ));
     assert_eq!(set.cases.len(), 40);
     let rows = set.run(|c| Some(FindQuery::from_args(&c.args, set.now)));
     for r in &rows {

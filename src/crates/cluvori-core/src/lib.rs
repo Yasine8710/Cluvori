@@ -17,3 +17,4 @@ pub mod rank;
 pub mod shortcut;
 pub mod store;
 pub mod tap;
+pub mod vector;

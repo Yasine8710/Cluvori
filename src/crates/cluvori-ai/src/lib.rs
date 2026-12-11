@@ -115,10 +115,15 @@ impl Client {
 
     /// One generateContent call. No retry: callers decide (spec: no retry storms).
     pub fn generate(&self, model: &str, body: &Value) -> Result<Value, AiError> {
+        self.call(model, "generateContent", body)
+    }
+
+    /// One POST to `models/{model}:{method}`.
+    pub fn call(&self, model: &str, method: &str, body: &Value) -> Result<Value, AiError> {
         let model = model.trim().trim_start_matches("models/");
         self.send(
             self.http
-                .post(format!("{}/models/{model}:generateContent", self.base))
+                .post(format!("{}/models/{model}:{method}", self.base))
                 .header("x-goog-api-key", &self.key)
                 .json(body),
         )
@@ -212,6 +217,7 @@ pub(crate) fn first_text(v: &Value) -> Option<&str> {
 }
 
 pub mod describe;
+pub mod embed;
 #[cfg(test)]
 pub(crate) mod fake;
 pub mod find;

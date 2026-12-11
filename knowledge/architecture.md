@@ -52,6 +52,7 @@ Location: `%LocalAppData%\Cluvori\`. The installer puts the app in the same fold
   - `files(id, path, size, mtime, kind, content_state, look_state)`: one row per file that has text or a look.
   - `content` FTS5 (unicode61 tokenizer over our own folded text; the original text is kept for snippets): extracted text per file.
   - `looks(file_id, caption, tags, text_in_image, model, described_at)` plus a `looks_fts` FTS5 table over caption, tags and text.
+  - `look_vecs(file_id, v)`: one meaning vector per described picture, 256 bytes (issue #54).
   - `quota(day, requests, tokens)`: the look job's daily use.
 - Change detection: a file is re-read only when size or mtime changed. A file that disappears loses its rows.
 
@@ -81,6 +82,7 @@ find_files(name_terms[], content_terms[], look_terms[], synonyms[],
 3. **Batch:** several thumbnails per request, each tagged with a short id (never the file name). The prompt asks for a JSON array: `{id, caption, tags[], text_in_image, kind}` where kind is photo, screenshot, document, drawing or other. Batching matters because free-tier request limits are low (reports in Dec 2026 range from 20 to 1,500 requests per day by model; measure before choosing).
 4. **Quota:** count requests and tokens per day. On 429 or the daily cap, pause until the reset (midnight Pacific) and say so in the status line. Never retry in a loop.
 5. **Store:** caption and tags into `looks`. The thumbnail is not kept.
+5b. **Meaning vectors (issue #54):** after describing, descriptions without a vector go to Gemini Embedding 2 as text, 50 a request, inside the same daily cap. Each vector is 256 numbers stored as bytes (`look_vecs`, about 256 B a picture, 8 MB at 30k). A described search embeds the sentence in parallel with the filter call; pictures at similarity 0.62 or more, and within 0.06 of the best, join the word matches by rank fusion. Measured on the #52 set in `vector.rs`.
 6. **Throttle:** below-normal priority thread, one batch at a time, paused on battery and when the person is searching.
 
 Image tokens depend on the model and `media_resolution` (Gemini 3: LOW 280, MEDIUM 560, HIGH 1120 tokens per image). Start at LOW and raise it only if captions miss objects in the test set.
