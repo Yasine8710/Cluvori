@@ -70,6 +70,13 @@ def open_page(browser, base, name, responses=None, scheme="light"):
     page.add_init_script(STUB % json.dumps(responses or {}))
     page.goto(f"{base}/{name}")
     page.wait_for_load_state("load")
+    if name == "search.html":
+        # As the app does when the shortcut fires. Reduced motion keeps the opening short; tests
+        # type once the bar is open, as a person does (Playwright's fill mid-animation leaves
+        # the caret at the start).
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("__emit('search-open')")
+        page.wait_for_selector("#bar.open.ready")
     return page
 
 

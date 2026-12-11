@@ -1,4 +1,5 @@
 """Cuts the owl out of the last frame of assets/cluvori.gif and places it on a yellow tile: data/brand/cluvori.png.
+Also writes the bare owl for the search bar: src/ui/img/owl-cut.png.
 
 Run: python scripts/make_icon.py, then from src/app: npx --yes @tauri-apps/cli@2 icon ../../data/brand/cluvori.png
 """
@@ -29,6 +30,9 @@ h = int(S * 4 * 0.80)
 w = int(owl.size[0] * h / owl.size[1])
 owl_rgba = owl.convert("RGBA")
 owl_rgba.putalpha(mask)
+# The bare owl for the search bar capsule.
+cut = owl_rgba.crop(owl_rgba.getbbox())
+cut.resize((int(cut.size[0] * 192 / cut.size[1]), 192), Image.LANCZOS).save(ROOT / "src" / "ui" / "img" / "owl-cut.png")
 owl_rgba = owl_rgba.resize((w, h), Image.LANCZOS)
 tile.alpha_composite(owl_rgba, ((S * 4 - w) // 2 + 40, (S * 4 - h) // 2 + 60))
 OUT.parent.mkdir(parents=True, exist_ok=True)
