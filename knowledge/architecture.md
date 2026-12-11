@@ -78,7 +78,7 @@ find_files(name_terms[], content_terms[], look_terms[], synonyms[],
 ## 5. Look pipeline (opt-in)
 
 1. **Queue:** pictures and videos in the chosen folders without a current description, newest first.
-2. **Thumbnail:** IShellItemImageFactory at 512 px, re-encoded to JPEG, which drops EXIF and location. Videos: one frame from the shell thumbnail; more frames are a later step (issue).
+2. **Thumbnail:** IShellItemImageFactory at 512 px, re-encoded to JPEG, which drops EXIF and location. Videos (issue #55): evenly spaced frames in one 512 px image, 3 in a row up to 1 minute, a 3x2 grid up to 10 minutes, 3x3 beyond; still one image a video, so the cost is the same. The shell thumbnail is the fallback. Measured on the owner's 36 mp4: 1.7 s and 13 KB a video.
 3. **Batch:** several thumbnails per request, each tagged with a short id (never the file name). The prompt asks for a JSON array: `{id, caption, tags[], text_in_image, kind}` where kind is photo, screenshot, document, drawing or other. Batching matters because free-tier request limits are low (reports in Dec 2026 range from 20 to 1,500 requests per day by model; measure before choosing).
 4. **Quota:** count requests and tokens per day. On 429 or the daily cap, pause until the reset (midnight Pacific) and say so in the status line. Never retry in a loop.
 5. **Store:** caption and tags into `looks`. The thumbnail is not kept.

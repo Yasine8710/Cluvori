@@ -24,7 +24,8 @@ caption (one plain English sentence: main subject, setting, notable colors), tag
 lowercase English words: objects, animals, places, activities, colors, season, and the general word \
 for each, like dog and animal, roses and flowers, car and vehicle), text_in_image \
 (words clearly readable in the picture, else empty), kind (photo, screenshot, document, drawing \
-or other). Do not guess names of people. Return a JSON array with one object per image.";
+or other). An image made of several frames in a grid is one video, frames in reading order: \
+describe what happens across them. Do not guess names of people. Return a JSON array with one object per image.";
 
 const KINDS: &[&str] = &["photo", "screenshot", "document", "drawing", "other"];
 
