@@ -337,7 +337,7 @@ pub async fn describe(app: AppHandle, text: String, locale: String) -> Found {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
         .take(20)
         .collect();
-    let model = lock(&app.state::<AppState>().settings).model.clone();
+    let model = cluvori_core::SEARCH_MODEL.to_string();
     let today = day_string(now());
     let n = now();
     let sentence = text.clone();

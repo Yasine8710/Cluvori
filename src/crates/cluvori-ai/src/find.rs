@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 /// The request body. Public so the privacy test can see exactly what leaves the PC.
 pub fn body(model: &str, sentence: &str, today: &str, locale: &str) -> Value {
     let mut gen = json!({ "temperature": 0 });
-    // Gemini 3 models answer faster with minimal thinking; older ones do not know the field.
-    if model.starts_with("gemini-3") {
+    // Gemini 3 lite models answer faster with minimal thinking. Full flash models refuse
+    // "minimal" (HTTP 400) and older ones do not know the field: they keep their default.
+    if model.starts_with("gemini-3") && model.contains("flash-lite") {
         gen["thinkingConfig"] = json!({ "thinkingLevel": "minimal" });
     }
     json!({
@@ -68,7 +69,7 @@ mod tests {
         let c = Client::with_base(&base, "k", Duration::from_secs(4)).unwrap();
         let q = find(
             &c,
-            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
             "la facture de mars en pdf",
             "2026-12-10",
             "fr-FR",
@@ -78,7 +79,7 @@ mod tests {
         assert_eq!(q.kinds, vec![Kind::Pdf]);
         assert_eq!(q.synonyms, vec!["invoice"]);
         let (first, body, _) = rx.recv().unwrap();
-        assert!(first.starts_with("POST /models/gemini-3.8-flash:generateContent"));
+        assert!(first.starts_with("POST /models/gemini-3.1-flash-lite:generateContent"));
         let b: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(
             b["generationConfig"]["thinkingConfig"]["thinkingLevel"],
@@ -103,6 +104,11 @@ mod tests {
         assert!(
             b["generationConfig"].get("thinkingConfig").is_none(),
             "older models: no thinking field"
+        );
+        let full = body("gemini-3.8-flash", "my contract", "2026-12-10", "en-US");
+        assert!(
+            full["generationConfig"].get("thinkingConfig").is_none(),
+            "full flash models refuse minimal thinking"
         );
     }
 

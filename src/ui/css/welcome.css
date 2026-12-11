@@ -2,7 +2,12 @@ html, body { height: 100%; }
 .welcome { height: 100%; display: flex; flex-direction: column; padding: 28px 40px 20px; }
 .step { flex: 1; overflow-y: auto; }
 .step h1 { font-size: 26px; margin: 6px 0 12px; letter-spacing: -0.01em; }
-.hero img { display: block; width: 100%; max-width: 560px; border-radius: 16px; margin: 0 auto 14px; }
+.hero video, .hero img { display: block; width: 100%; max-width: 560px; border-radius: 16px; margin: 0 auto 14px; }
+.hero img { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hero video { display: none; }
+  .hero img { display: block; }
+}
 .ways { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
 .ways li { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; gap: 12px; align-items: baseline; }
 .ways strong { min-width: 150px; }

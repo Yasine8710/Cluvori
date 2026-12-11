@@ -20,9 +20,14 @@ tauri-plugin-dialog = "2"
 drag = "2.1"
 base64 = "0.22"
 notify = "9"
-reqwest = { version = "0.13", features = ["blocking", "json"] }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 cluvori-core.workspace = true
 cluvori-win.workspace = true
 cluvori-ai.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Already in the tree through wry: the hidden bar's WebView2 memory level and suspend.
+webview2-com = "0.39"
+windows.workspace = true

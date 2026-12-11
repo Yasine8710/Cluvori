@@ -11,10 +11,12 @@
 <body>
   <main class="welcome">
     <section class="step" data-step="0">
-      <picture class="hero">
-        <source srcset="img/owl.png" media="(prefers-reduced-motion: reduce)">
-        <img src="img/cluvori.gif" alt="Cluvori, an owl detective with a magnifying glass">
-      </picture>
+      <div class="hero">
+        <!-- The brand GIF as a video: the same frames at 136 KB instead of 980 KB. -->
+        <video src="img/cluvori.webm" autoplay loop muted playsinline disablepictureinpicture
+          aria-label="Cluvori, an owl detective with a magnifying glass"></video>
+        <img src="img/owl.png" alt="Cluvori, an owl detective with a magnifying glass">
+      </div>
       <h1>Find any file from what you remember.</h1>
       <ul class="ways">
         <li><strong>Part of its name</strong> <span>budget 2025</span></li>
