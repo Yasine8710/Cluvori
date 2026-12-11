@@ -217,6 +217,46 @@ def test_update_check_offers_download_when_newer(browser, base):
     close_page(page)
 
 
+def test_motion_saves_and_applies_everywhere(browser, base):
+    calm = dict(GENERAL, motion="calm")
+    page = open_page(browser, base, "settings.html#appearance", with_general(settings_set=calm, appearance_get={"motion": "full"}))
+    page.wait_for_selector("input[name=motion][value=full]:checked")
+    page.check("input[name=motion][value=calm]")
+    page.wait_for_selector("#saved.show")
+    assert calls(page, "settings_set") == [{"set": {"motion": "calm"}}]
+    assert page.evaluate("document.documentElement.dataset.motion") == "calm"
+    assert "no bounces" in page.inner_text("#motion-hint")
+    x = page.evaluate("getComputedStyle(document.querySelector('.seg-ind')).getPropertyValue('--x')")
+    assert x.strip() == "66px", x
+    # Another window changed it: the app's event reaches this one too.
+    page.evaluate("__emit('appearance', {motion: 'off'})")
+    assert page.evaluate("document.documentElement.dataset.motion") == "off"
+    close_page(page)
+
+
+def test_rail_highlight_follows_the_section(browser, base):
+    page = open_page(browser, base, "settings.html#general", with_general())
+    page.click("a[data-section=data]")
+    page.wait_for_function("!document.getElementById('data').hidden")
+    y = page.evaluate("getComputedStyle(document.querySelector('.nav-ind')).getPropertyValue('--y')")
+    top = page.evaluate("document.querySelector('a[data-section=data]').offsetTop")
+    assert y.strip() == f"{top}px", (y, top)
+    assert page.evaluate("document.getElementById('data').classList.contains('enter')")
+    close_page(page)
+
+
+def test_find_a_setting_jumps_and_marks(browser, base):
+    page = open_page(browser, base, "settings.html#about", with_general())
+    page.fill("#find", "never look")
+    page.wait_for_function("!document.getElementById('folders').hidden")
+    assert page.locator("#folders .card.hit").count() == 1
+    page.fill("#find", "start with windows")
+    page.wait_for_function("!document.getElementById('general').hidden")
+    page.fill("#find", "zzzz no such thing")
+    assert not page.locator("#general").is_hidden()
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_nav_shows_one_section,
@@ -233,4 +273,7 @@ if __name__ == "__main__":
         test_switches_folders_exclusions_and_data,
         test_about_links_to_teko_and_repo,
         test_update_check_offers_download_when_newer,
+        test_motion_saves_and_applies_everywhere,
+        test_rail_highlight_follows_the_section,
+        test_find_a_setting_jumps_and_marks,
     ])

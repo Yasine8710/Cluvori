@@ -86,6 +86,7 @@ fn main() {
             windows::pick_folder,
             prefs::settings_get,
             prefs::settings_set,
+            prefs::appearance_get,
             prefs::folders_set,
             prefs::exclusions_set,
             prefs::rescan_now,

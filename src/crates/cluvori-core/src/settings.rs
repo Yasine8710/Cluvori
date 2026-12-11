@@ -12,6 +12,9 @@ pub const DOUBLE_SHIFT: &str = "double-shift";
 pub const DOUBLE_ALT: &str = "double-alt";
 pub const OFF: &str = "off";
 
+/// Motion in every window (issue #58): full, calm (fades without bounces) or off.
+pub const MOTIONS: &[&str] = &["full", "calm", "off"];
+
 /// Folder and file names never walked (spec 6). Compared case-insensitively to one path part.
 pub const DEFAULT_EXCLUSIONS: &[&str] = &[
     "AppData",
@@ -48,6 +51,8 @@ pub struct Settings {
     pub model: String,
     /// "Listary uses the same keys" was shown once.
     pub listary_warned: bool,
+    /// One of `MOTIONS`.
+    pub motion: String,
 }
 
 impl Default for Settings {
@@ -67,6 +72,7 @@ impl Default for Settings {
             look_daily_cap: 100,
             model: crate::DEFAULT_MODEL.into(),
             listary_warned: false,
+            motion: MOTIONS[0].into(),
         }
     }
 }
