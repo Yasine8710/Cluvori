@@ -66,7 +66,7 @@ Everyday Windows users who lost a file: a photo from last summer, the contract t
 | Content | Text read from documents, stored in a local index | No | Under 100 ms |
 | Look | Short descriptions of photos and videos, written by Gemini once and stored locally | Yes, plus consent | Under 100 ms once described; describing runs in the background |
 
-The AI is used twice, never more: to describe a photo once (look mode), and to turn a sentence into filters (each described search). Searching itself is always local.
+The AI is used for three things, never more: to describe a photo once and turn that description into a meaning vector (look mode), and to turn a sentence into filters plus a meaning vector (each described search; the vector only when pictures have vectors). Searching itself is always local: vectors are compared on the PC.
 
 ## 6. What Cluvori reads
 
@@ -80,13 +80,13 @@ The AI is used twice, never more: to describe a photo once (look mode), and to t
 
 ### 7.1 Always
 - File names, paths and text never leave the PC. The index lives in `%LocalAppData%\Cluvori` and one button deletes it.
-- The described-search call sends the typed sentence, today's date and the locale. Nothing from the file list.
+- The described-search call sends the typed sentence, today's date and the locale. Nothing from the file list. With look mode vectors, the same sentence is also sent to Gemini Embedding 2.
 - The log never contains file names, paths, typed queries or descriptions; only counts, timings and error kinds.
 - The key is stored in Windows Credential Manager, never in a file.
 
 ### 7.2 Look mode (opt-in)
 Turning it on shows one screen, in plain words:
-- "Cluvori sends a small copy of each photo (512 px, without location or camera data) to Google Gemini once, and keeps only the text description on this PC."
+- "Cluvori sends a small copy of each photo (512 px, without location or camera data) to Google Gemini once, and keeps only the text description on this PC. The description goes back once more, as text, so the photo can be found by meaning."
 - "With a free Gemini key, Google may use what you send to improve its products, and people at Google may look at it. Use a paid key, or leave this off, for photos you want kept private." (Source: Gemini API Additional Terms, unpaid services.)
 - Which folders are described (default: Pictures and Videos only, not Desktop or Downloads).
 - How many photos that is, and about how many days it takes at the free limit.

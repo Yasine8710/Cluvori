@@ -4,9 +4,11 @@
 
 use crate::{lock, windows, AppState};
 use cluvori_ai::describe::describe;
+use cluvori_ai::embed;
 use cluvori_ai::{AiError, Client};
 use cluvori_core::query::{day_string, Kind};
 use cluvori_core::store::LookRow;
+use cluvori_core::vector;
 use cluvori_win::{keys, power, thumb};
 use serde::Serialize;
 use std::path::Path;
@@ -211,6 +213,7 @@ fn pass(app: &AppHandle) {
         })
         .collect();
     if todo.is_empty() {
+        embed_all(app, &client, cap);
         return;
     }
     let l = &state.looks;
@@ -334,6 +337,85 @@ fn pass(app: &AppHandle) {
             ("ms", t.elapsed().as_millis() as i64),
         ],
     );
+    embed_all(app, &client, cap);
+}
+
+/// Meaning vectors for descriptions that have none (issue #54), a batch of descriptions per
+/// request, within the same daily cap and pauses as describing. Sends description text only,
+/// never a picture again. A failure here never stops describing, except the daily limit or a bad key.
+fn embed_all(app: &AppHandle, client: &Client, cap: i64) {
+    let state = app.state::<AppState>();
+    let mut last = Instant::now() - GAP;
+    let mut done = 0i64;
+    loop {
+        if state.looks.paused_until.load(Ordering::Relaxed) != 0 || !polite_wait(app) {
+            break;
+        }
+        let todo = match lock(&state.content.store)
+            .as_ref()
+            .and_then(|s| s.pending_vecs(embed::BATCH).ok())
+        {
+            Some(t) if !t.is_empty() => t,
+            _ => break,
+        };
+        let day = api_day(now());
+        let used = lock(&state.content.store)
+            .as_ref()
+            .and_then(|s| s.quota(&day).ok())
+            .map_or(0, |q| q.0);
+        if used >= cap {
+            stop(app, "limit", next_reset(now()));
+            break;
+        }
+        std::thread::sleep(GAP.saturating_sub(last.elapsed()));
+        if !enabled(app) {
+            break;
+        }
+        let texts: Vec<String> = todo
+            .iter()
+            .map(|(_, caption, tags, text)| embed::doc_text(caption, tags, text))
+            .collect();
+        let mut answer = embed::docs(client, &texts);
+        last = Instant::now();
+        if let Err(AiError::Quota {
+            retry_after: Some(d),
+        }) = &answer
+        {
+            if *d <= Duration::from_secs(120) && enabled(app) {
+                std::thread::sleep(*d);
+                answer = embed::docs(client, &texts);
+                last = Instant::now();
+            }
+        }
+        match answer {
+            Ok(vecs) => {
+                if let Some(s) = lock(&state.content.store).as_ref() {
+                    let _ = s.add_quota(&day, 1, 0);
+                    for ((id, ..), v) in todo.iter().zip(&vecs) {
+                        let _ = s.put_vec(*id, &vector::quantize(v));
+                    }
+                }
+                done += vecs.len() as i64;
+            }
+            Err(AiError::Quota { .. }) => {
+                stop(app, "limit", next_reset(now()));
+                break;
+            }
+            Err(AiError::BadKey) => {
+                stop(app, "key", 0);
+                break;
+            }
+            Err(e) => {
+                state
+                    .log
+                    .event(e.kind(), &[("embed_batch", texts.len() as i64)]);
+                break;
+            }
+        }
+    }
+    if done > 0 {
+        state.log.event("embed_pass", &[("embedded", done)]);
+    }
 }
 
 #[tauri::command]

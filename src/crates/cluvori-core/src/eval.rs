@@ -6,7 +6,9 @@ use crate::names::{Entry, NameIndex};
 use crate::query::{parse_day, FindQuery};
 use crate::rank::{search_query, Ctx};
 use crate::store::{LookRow, Store};
+use crate::vector::{fuse, keep};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::time::Instant;
 
 /// The app's result limit: content and look hits are fetched with the same caps.
@@ -39,6 +41,8 @@ pub struct Set {
     idx: NameIndex,
     store: Store,
     priors: Vec<i32>,
+    /// Meaning vectors of the case sentences, when the vectors fixture is loaded.
+    qvecs: HashMap<String, Vec<i8>>,
 }
 
 /// One case's outcome: 1-based place of the wanted file, if in the top `TOP`.
@@ -101,36 +105,71 @@ impl Set {
             idx,
             store,
             priors: ROOTS.iter().map(|r| r.1).collect(),
+            qvecs: HashMap::new(),
         }
     }
 
-    /// File names of the first `n` results, searched like the app's described search.
-    pub fn top(&self, q: &FindQuery, n: usize) -> Vec<String> {
-        let paths = |hits: rusqlite::Result<Vec<crate::store::ContentHit>>| -> Vec<usize> {
-            hits.unwrap_or_default()
-                .iter()
-                .filter_map(|h| self.idx.position(&h.path))
+    /// Loads `described_vectors.json` (written by the live example): picture and sentence
+    /// vectors, so meaning search is measured without calling the model.
+    pub fn with_vectors(mut self, text: &str) -> Set {
+        let v: Value = serde_json::from_str(text).expect("vectors are JSON");
+        let bytes = |x: &Value| -> Vec<i8> {
+            x.as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_i64)
+                .map(|b| b as i8)
                 .collect()
         };
+        for (path, vec) in v["files"].as_object().expect("files") {
+            let id: i64 = self
+                .store
+                .conn()
+                .query_row("SELECT id FROM files WHERE path = ?1", [path], |r| r.get(0))
+                .expect("vector for a fixture file");
+            self.store.put_vec(id, &bytes(vec)).expect("put vec");
+        }
+        for (q, vec) in v["cases"].as_object().expect("cases") {
+            self.qvecs.insert(q.clone(), bytes(vec));
+        }
+        self
+    }
+
+    /// The case sentence's vector, if loaded.
+    pub fn qvec(&self, q: &str) -> Option<&[i8]> {
+        self.qvecs.get(q).map(Vec::as_slice)
+    }
+
+    /// File names of the first `n` results, searched like the app's described search. `qvec` is
+    /// the sentence's meaning vector, when there is one.
+    pub fn top(&self, q: &FindQuery, qvec: Option<&[i8]>, n: usize) -> Vec<String> {
+        let ix = |paths: &[String]| -> Vec<usize> {
+            paths.iter().filter_map(|p| self.idx.position(p)).collect()
+        };
         let text = q.text_words();
-        let content = if text.trim().is_empty() {
+        let content: Vec<String> = if text.trim().is_empty() {
             Vec::new()
         } else {
-            paths(self.store.search_content(&text, LIMIT * 2))
+            hits(self.store.search_content(&text, LIMIT * 2))
         };
         let look = q.look_words();
-        let looks = if look.trim().is_empty() {
+        let words: Vec<String> = if look.trim().is_empty() {
             Vec::new()
         } else {
-            paths(self.store.search_looks(&look, LIMIT))
+            hits(self.store.search_looks(&look, LIMIT))
         };
+        let meaning = qvec
+            .and_then(|v| self.store.nearest(v, LIMIT).ok())
+            .map(|near| keep(&near))
+            .unwrap_or_default();
         let none = |_: &str| 0;
         let ctx = Ctx {
             now: self.now,
             priors: &self.priors,
             opened: &none,
         };
-        search_query(&self.idx, q, &ctx, &content, &looks, n)
+        let looks = fuse(&words, &meaning);
+        search_query(&self.idx, q, &ctx, &ix(&content), &ix(&looks), n)
             .into_iter()
             .map(|h| self.idx.entries()[h.ix].name.clone())
             .collect()
@@ -144,7 +183,9 @@ impl Set {
             .map(|c| {
                 let q = ask(c);
                 let t = Instant::now();
-                let top = q.map(|q| self.top(&q, TOP)).unwrap_or_default();
+                let top = q
+                    .map(|q| self.top(&q, self.qvec(&c.q), TOP))
+                    .unwrap_or_default();
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
                 let place = top.iter().position(|n| *n == c.want).map(|p| p + 1);
                 Row {
@@ -188,6 +229,10 @@ pub fn table(rows: &[Row]) -> String {
         p95.copied().unwrap_or(0.0)
     );
     out
+}
+
+fn hits(h: rusqlite::Result<Vec<crate::store::ContentHit>>) -> Vec<String> {
+    h.unwrap_or_default().into_iter().map(|h| h.path).collect()
 }
 
 fn strs(v: &Value) -> Vec<String> {

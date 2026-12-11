@@ -5,6 +5,7 @@ use base64::Engine;
 use cluvori_core::names::Entry;
 use cluvori_core::query::{day_string, Chip, FindQuery};
 use cluvori_core::rank::{self, Ctx, Why};
+use cluvori_core::vector;
 use cluvori_win::{folders, shell};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -23,6 +24,8 @@ pub struct Results {
     /// Times each file was opened from Cluvori (ranking boost), kept in opened.json.
     pub opened: Mutex<HashMap<String, u32>>,
     pub icons: Mutex<HashMap<String, String>>,
+    /// The last described sentence's meaning vector, reused when a chip is removed.
+    pub qvec: Mutex<Option<Vec<i8>>>,
 }
 
 impl Results {
@@ -146,6 +149,18 @@ fn look_paths(state: &AppState, text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Pictures closest in meaning to the sentence, when it has a vector (issue #54).
+fn near_paths(state: &AppState, qvec: Option<&[i8]>) -> Vec<String> {
+    let Some(v) = qvec else {
+        return Vec::new();
+    };
+    lock(&state.content.store)
+        .as_ref()
+        .and_then(|st| st.nearest(v, LIMIT).ok())
+        .map(|near| vector::keep(&near))
+        .unwrap_or_default()
+}
+
 /// Adds the description under rows that were found by what they show.
 fn add_captions(state: &AppState, rows: &mut [Row], looked: &[String]) {
     let set: HashSet<&String> = looked.iter().collect();
@@ -241,7 +256,7 @@ pub fn search(app: AppHandle, text: String) -> Found {
 }
 
 /// Runs a described query locally: filters, names, synonyms, text (and later picture looks).
-fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
+fn run_query(app: &AppHandle, q: &FindQuery, qvec: Option<&[i8]>, t: Instant) -> Found {
     let state = app.state::<AppState>();
     let roots = lock(&state.settings).folders.clone();
     let pri = priors(&roots);
@@ -265,7 +280,7 @@ fn run_query(app: &AppHandle, q: &FindQuery, t: Instant) -> Found {
             .collect()
     };
     let look_words = q.look_words();
-    let looked = look_paths(&state, &look_words);
+    let looked = vector::fuse(&look_paths(&state, &look_words), &near_paths(&state, qvec));
     let mut rows: Vec<Row> = match state.names.index.read() {
         Ok(idx) => {
             let content: Vec<usize> = content_paths
@@ -325,6 +340,21 @@ pub async fn describe(app: AppHandle, text: String, locale: String) -> Found {
     let today = day_string(now());
     let n = now();
     let sentence = text.clone();
+    // The sentence's meaning vector, asked at the same time as the filters, only when pictures
+    // have vectors (look mode). It sends the same sentence, nothing else (spec 7.1).
+    let has_vecs = lock(&app.state::<AppState>().content.store)
+        .as_ref()
+        .is_some_and(|s| s.has_vecs());
+    let to_embed = text.clone();
+    let embedded = tauri::async_runtime::spawn_blocking(move || -> Option<Vec<i8>> {
+        if !has_vecs {
+            return None;
+        }
+        let key = cluvori_win::keys::read_key()?;
+        let c = cluvori_ai::Client::new(&key, std::time::Duration::from_secs(4)).ok()?;
+        let v = cluvori_ai::embed::query(&c, &to_embed).ok()?;
+        Some(vector::quantize(&v))
+    });
     let asked = tauri::async_runtime::spawn_blocking(move || {
         let key = cluvori_win::keys::read_key().ok_or(cluvori_ai::AiError::BadKey)?;
         let c = cluvori_ai::Client::new(&key, std::time::Duration::from_secs(4))?;
@@ -332,17 +362,20 @@ pub async fn describe(app: AppHandle, text: String, locale: String) -> Found {
     })
     .await
     .unwrap_or(Err(cluvori_ai::AiError::Network));
+    let qvec = embedded.await.ok().flatten();
     let ai_ms = t.elapsed().as_millis() as i64;
     let state = app.state::<AppState>();
+    *lock(&state.results.qvec) = qvec.clone();
     match asked {
         Ok(q) => {
-            let found = run_query(&app, &q, t);
+            let found = run_query(&app, &q, qvec.as_deref(), t);
             state.log.event(
                 "describe",
                 &[
                     ("ai_ms", ai_ms),
                     ("rows", found.rows.len() as i64),
                     ("chips", found.chips.len() as i64),
+                    ("vec", i64::from(qvec.is_some())),
                 ],
             );
             found
@@ -366,7 +399,8 @@ pub async fn describe(app: AppHandle, text: String, locale: String) -> Found {
 #[tauri::command]
 pub fn search_without(app: AppHandle, query: FindQuery, field: String, value: String) -> Found {
     let q = query.without(&field, &value).sanitized(now());
-    run_query(&app, &q, Instant::now())
+    let qvec = lock(&app.state::<AppState>().results.qvec).clone();
+    run_query(&app, &q, qvec.as_deref(), Instant::now())
 }
 
 /// Whether a described search is possible and the text reads like one.
