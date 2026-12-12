@@ -6,7 +6,7 @@
 
 </div>
 
-> **Status: 0.1 is built and tested, and has not been released yet.** Windows 10 and 11 only.
+> **[Download the latest installer](../../releases/latest)** (about 3.5 MB). Windows 10 and 11, 64-bit.
 
 ---
 
@@ -46,11 +46,14 @@ Measured on the owner's PC (about 22,000 files in the searched folders):
 
 | | |
 | --- | --- |
-| Open the bar | under 10 ms |
+| Open the bar | about 0.4 s |
 | Name search, per keystroke (30,000 names) | 20 ms worst case |
 | Content search with snippets (1,600 documents) | under 35 ms |
 | First walk of all folders | 0.6-0.7 s |
+| Memory while the bar is closed | about 30 MB |
 | CPU when idle | 0 % |
+
+The bar is built when you open it and closed for good when you close it, so Cluvori holds almost no memory between searches.
 
 ## Privacy
 
@@ -77,7 +80,12 @@ The default is **tap Ctrl twice**. You can change it in Settings to tap Shift or
 
 ## Install
 
-The installer will be on the [Releases](../../releases) page. It installs for your user only and needs no admin rights.
+1. Download `Cluvori_x.y.z_x64-setup.exe` from [Releases](../../releases/latest).
+2. Run it. It installs for your user only and needs no admin rights.
+3. The installer is not code-signed yet, so Windows may show **"Windows protected your PC"**. Click **More info**, then **Run anyway**. The release notes give the file's SHA-256 if you want to check it first (`Get-FileHash` in PowerShell).
+4. Tap **Ctrl twice**. The first start walks your folders (a few seconds) and asks a few questions; the Gemini key is optional.
+
+Uninstall from Windows Settings > Apps. Tick "Delete the application data" to also remove the index, settings and the saved key.
 
 ## Build from source
 

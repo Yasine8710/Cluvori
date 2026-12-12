@@ -3,10 +3,11 @@
 //! whose size or date changed, resumes after a restart, and forgets files that are gone.
 
 use crate::{lock, windows, AppState};
-use cluvori_core::extract::{extract, readable};
+use cluvori_core::extract::{extract, read_limit, readable};
 use cluvori_core::store::Store;
 use cluvori_win::{folders, power};
 use serde::Serialize;
+use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -106,7 +107,11 @@ fn polite_wait(app: &AppHandle) {
 fn read_text(path: String, ext: String) -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let text = std::fs::read(&path).ok().and_then(|b| extract(&ext, &b));
+        let mut bytes = Vec::new();
+        let text = std::fs::File::open(&path)
+            .and_then(|f| f.take(read_limit(&ext)).read_to_end(&mut bytes))
+            .ok()
+            .and_then(|_| extract(&ext, &bytes));
         let _ = tx.send(text);
     });
     rx.recv_timeout(PER_FILE).ok().flatten()
