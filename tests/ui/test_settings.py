@@ -294,12 +294,25 @@ def test_theme_saves_applies_and_cards_wear_their_own(browser, base):
     page.check("input[name=theme][value=moss]")
     page.wait_for_selector("#saved.show")
     assert calls(page, "settings_set") == [{"set": {"theme": "moss"}}]
-    assert page.evaluate("document.documentElement.dataset.theme") == "moss"
+    # The cross-fade sets the theme once the old frame is captured, a moment later. A selector
+    # wait, since a polled function needs eval, which the app's CSP blocks.
+    page.wait_for_selector("html[data-theme=moss]", state="attached")
     sun = "(s) => getComputedStyle(document.querySelector(s)).getPropertyValue('--sun').trim()"
     assert page.evaluate(sun, "html") == "#2f7d4f"
     assert page.evaluate(sun, ".theme-card[data-theme=sun] .tc-dot") == "#fcc000", "the Sun card keeps Sun colours"
     page.evaluate("__emit('appearance', {motion: 'full', theme: 'ember'})")
-    page.wait_for_function("document.documentElement.dataset.theme === 'ember'")
+    page.wait_for_selector("html[data-theme=ember]", state="attached")
+    close_page(page)
+
+
+def test_search_bar_style_choice(browser, base):
+    lens = dict(GENERAL, bar="lens")
+    page = open_page(browser, base, "settings.html#appearance", with_general(settings_set=lens))
+    page.wait_for_selector("input[name=bar][value=capsule]:checked")
+    page.check("input[name=bar][value=lens]")
+    page.wait_for_selector("#saved.show")
+    assert calls(page, "settings_set") == [{"set": {"bar": "lens"}}]
+    assert "preview" in page.inner_text("#bar-hint")
     close_page(page)
 
 
@@ -324,4 +337,5 @@ if __name__ == "__main__":
         test_find_a_setting_jumps_and_marks,
         test_every_theme_keeps_text_readable,
         test_theme_saves_applies_and_cards_wear_their_own,
+        test_search_bar_style_choice,
     ])

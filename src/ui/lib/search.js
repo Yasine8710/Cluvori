@@ -8,6 +8,7 @@ const status = document.getElementById("status");
 const chipsBox = document.getElementById("chips");
 const bar = document.getElementById("bar");
 const tabsBox = document.getElementById("tabs");
+const pane = document.getElementById("pane");
 
 /** Every row of the last result; `rows` is what the chosen tab shows. */
 let allRows = [];
@@ -29,6 +30,9 @@ const icons = {};
 const thumbs = {};
 /** Show a grid when at least this share of rows are pictures or videos. */
 const GRID_SHARE = 0.6;
+/** Lens style (issue #60): the preview pane, hidden with Tab. */
+const lens = () => document.documentElement.dataset.bar === "lens";
+let paneOff = false;
 
 // ---------- text helpers ----------
 
@@ -174,8 +178,54 @@ function render(enter = false) {
   });
   q.setAttribute("aria-activedescendant", rows.length ? `r${sel}` : "");
   document.getElementById(`r${sel}`)?.scrollIntoView({ block: "nearest" });
+  renderPane();
   renderStatus();
   fit();
+}
+
+/** Lens only: the selected file larger, what is inside it, where it is, and its actions. */
+function renderPane() {
+  const r = rows[sel];
+  pane.hidden = !lens() || paneOff || !r;
+  if (pane.hidden) return;
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text ?? "" });
+  const head = el("div", "pv-head");
+  const img = el("img", r.visual && thumbs[r.path] ? "pv-icon thumb" : "pv-icon");
+  img.alt = "";
+  const src = (r.visual && thumbs[r.path]) || icons[r.ext];
+  if (src) img.src = src;
+  const title = el("div", "pv-title");
+  const name = el("div", "pv-name");
+  name.append(marked(r.name, q.value));
+  const kind = r.ext ? r.ext.toUpperCase() : "File";
+  title.append(name, el("div", "pv-meta", `${kind} · ${size(r.size)} · changed ${when(r.mtime).toLowerCase()}`));
+  head.append(img, title);
+  const parts = [head];
+  const said = r.snippet ? ["Inside", r.snippet] : r.caption ? ["Shows", r.caption] : null;
+  if (said) {
+    const box = el("div", "pv-inside");
+    box.append(el("div", "pv-label", said[0]), marked(said[1], q.value));
+    parts.push(box);
+  }
+  const cut = r.path.lastIndexOf("\\");
+  parts.push(el("div", "pv-path", cut > 0 ? r.path.slice(0, cut) : r.place));
+  if (r.cloud) parts.push(el("div", "pv-meta", "Online only: opening it downloads it."));
+  const acts = el("div", "pv-acts");
+  [["open", "Open", "Enter"], ["reveal", "Show in folder", ""], ["copy", "Copy path", ""]].forEach(([a, label, key]) => {
+    const b = el("button", a === "open" ? "pv-btn primary" : "pv-btn", label);
+    b.type = "button";
+    if (key) b.append(el("span", "pv-key", key));
+    b.addEventListener("click", () => {
+      act(a);
+      q.focus();
+    });
+    acts.append(b);
+  });
+  parts.push(acts);
+  pane.replaceChildren(...parts);
+  pane.classList.remove("swap");
+  void pane.offsetWidth;
+  pane.classList.add("swap");
 }
 
 function renderStatus() {
@@ -202,6 +252,7 @@ function renderStatus() {
     line.textContent = `Reading the text inside documents, ${content.done.toLocaleString()} of ${content.total.toLocaleString()}`;
   } else if (rows.length) {
     line.textContent = "Enter open · Ctrl+Enter show in folder · Ctrl+C copy path";
+    if (lens()) line.textContent += paneOff ? " · Tab shows the preview" : " · Tab hides the preview";
   }
   status.append(line);
 }
@@ -438,6 +489,12 @@ document.addEventListener("keydown", (e) => {
   } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && list.classList.contains("grid") && q.selectionStart === q.value.length) {
     e.preventDefault();
     move(e.key === "ArrowRight" ? 1 : -1);
+  } else if (e.key === "Tab" && lens() && rows.length) {
+    e.preventDefault();
+    paneOff = !paneOff;
+    renderPane();
+    renderStatus();
+    fit();
   } else if (e.key === "Enter") {
     e.preventDefault();
     // A description still waiting for its idle time: Enter asks now instead of opening.
@@ -492,6 +549,8 @@ listen("content-progress", (ev) => {
 });
 
 new ResizeObserver(fit).observe(bar);
+// The bar style can arrive after the first results: draw them again for the new style.
+new MutationObserver(() => rows.length && render()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-bar"] });
 q.focus();
 run();
 // The bar is made for each open (low idle RAM): ask to be shown once the open can be heard.

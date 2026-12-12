@@ -21,6 +21,7 @@ pub struct General {
     pub described: i64,
     pub motion: String,
     pub theme: String,
+    pub bar: String,
 }
 
 /// What every window needs to look right (issue #58): sent on change as the `appearance` event.
@@ -28,6 +29,7 @@ pub struct General {
 pub struct Appearance {
     pub motion: String,
     pub theme: String,
+    pub bar: String,
 }
 
 #[tauri::command]
@@ -37,6 +39,7 @@ pub fn appearance_get(app: AppHandle) -> Appearance {
     Appearance {
         motion: s.motion,
         theme: s.theme,
+        bar: s.bar,
     }
 }
 
@@ -66,6 +69,7 @@ pub fn settings_get(app: AppHandle) -> General {
         described,
         motion: s.motion,
         theme: s.theme,
+        bar: s.bar,
     }
 }
 
@@ -76,6 +80,7 @@ pub struct Switches {
     pub content_search: Option<bool>,
     pub motion: Option<String>,
     pub theme: Option<String>,
+    pub bar: Option<String>,
 }
 
 /// On/off settings. Start with Windows writes the per-user Run entry.
@@ -106,9 +111,15 @@ pub fn settings_set(app: AppHandle, set: Switches) -> Result<General, String> {
             }
             s.theme = v.clone();
         }
+        if let Some(v) = &set.bar {
+            if !cluvori_core::settings::BARS.contains(&v.as_str()) {
+                return Err("Unknown search bar style.".into());
+            }
+            s.bar = v.clone();
+        }
         let _ = s.save(&settings_path());
     }
-    if set.motion.is_some() || set.theme.is_some() {
+    if set.motion.is_some() || set.theme.is_some() || set.bar.is_some() {
         let _ = app.emit("appearance", appearance_get(app.clone()));
     }
     if set.content_search == Some(true) {

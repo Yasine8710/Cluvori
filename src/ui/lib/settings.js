@@ -225,6 +225,7 @@ function renderGeneral(g) {
   $("data-counts").textContent = `${n(g.files)} files found by name · ${n(g.documents)} documents read · ${n(g.described)} photos and videos described.`;
   $("about-version").textContent = g.version;
   renderMotion(g.motion || "full");
+  renderBar(g.bar || "capsule");
   document.querySelectorAll("input[name=theme]").forEach((r) => (r.checked = r.value === (g.theme || "sun")));
 }
 
@@ -250,13 +251,42 @@ const MOTION_HINT = {
   off: "Nothing moves.",
 };
 
-function renderMotion(m) {
-  const radios = [...document.querySelectorAll("input[name=motion]")];
-  radios.forEach((r) => (r.checked = r.value === m));
+/** Checks `value` in the segmented choice `name` and slides its highlight there. */
+function renderSeg(name, value) {
+  const radios = [...document.querySelectorAll(`input[name=${name}]`)];
+  radios.forEach((r) => (r.checked = r.value === value));
   const at = Math.max(0, radios.findIndex((r) => r.checked));
-  document.querySelector(".seg-ind").style.setProperty("--x", `${at * 66}px`);
+  radios[0].closest(".seg").querySelector(".seg-ind").style.setProperty("--x", `${at * 66}px`);
+}
+
+function renderMotion(m) {
+  renderSeg("motion", m);
   $("motion-hint").textContent = MOTION_HINT[m] || "";
 }
+
+// ---------- appearance: search bar style (issue #60) ----------
+
+const BAR_HINT = {
+  capsule: "The owl stretches into the bar.",
+  lens: "Opens from the owl, with a preview of the file. Tab hides it.",
+};
+
+function renderBar(b) {
+  renderSeg("bar", b);
+  $("bar-hint").textContent = BAR_HINT[b] || "";
+}
+
+document.querySelectorAll("input[name=bar]").forEach((r) =>
+  r.addEventListener("change", async () => {
+    renderBar(r.value);
+    try {
+      renderGeneral(await invoke("settings_set", { set: { bar: r.value } }));
+      saved();
+    } catch (e) {
+      $("bar-hint").textContent = String(e);
+    }
+  }),
+);
 
 document.querySelectorAll("input[name=motion]").forEach((r) =>
   r.addEventListener("change", async () => {

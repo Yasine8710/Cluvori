@@ -154,3 +154,55 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .results.grid .name { font-size: 12.5px; }
 .results.grid .row[aria-selected="true"] .caption { display: -webkit-box; font-size: 11.5px; }
 .tabs:not([hidden]) ~ .results:not(:empty) { border-top: 0; }
+
+/* ---------- Lens style (issue #60): chosen in Settings > Appearance ---------- */
+.split { display: contents; }
+.pane[hidden] { display: none; }
+/* The bar opens as a circle growing out of the owl. clip-path also clips a box-shadow, so the
+   shadow is a drop-shadow on the page instead. */
+[data-bar="lens"] body { filter: drop-shadow(0 16px 30px rgb(22 19 13 / 0.22)); }
+[data-bar="lens"] .bar {
+  width: calc(100% - 20px);
+  border-radius: 22px;
+  background: var(--paper);
+  border-color: var(--line);
+  clip-path: circle(0 at 31px 31px);
+  transition: clip-path .5s cubic-bezier(.7, 0, .2, 1);
+}
+[data-bar="lens"] .bar.pop { animation: none; box-shadow: none; clip-path: circle(30px at 31px 31px); transition-duration: .3s; transition-timing-function: cubic-bezier(.3, 1.6, .5, 1); }
+[data-bar="lens"] .bar.open { box-shadow: none; clip-path: circle(150% at 31px 31px); }
+[data-bar="lens"] .bar.fold { box-shadow: none; clip-path: circle(30px at 31px 31px); transition-duration: .38s; transition-delay: .1s; }
+[data-bar="lens"] .bar.gone { animation: none; clip-path: circle(0 at 31px 31px); transition-duration: .16s; transition-delay: 0s; }
+[data-bar="lens"] .split { display: flex; min-height: 0; flex: 0 1 auto; }
+[data-bar="lens"] .split:has(.results:not(:empty)) { border-top: 1px solid var(--line); }
+[data-bar="lens"] .split .results { flex: 1 1 auto; border-top: 0; }
+[data-bar="lens"] .split:has(.pane:not([hidden])) .results { flex: 0 0 300px; }
+[data-bar="lens"] .pane {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 16px 18px;
+  background: color-mix(in srgb, var(--cream) 60%, var(--paper));
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  animation: pane-in .4s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes pane-in { from { opacity: 0; transform: translateX(18px); } }
+.pane.swap > * { animation: pv-in .28s ease both; }
+@keyframes pv-in { from { opacity: 0; transform: translateY(5px); } }
+.pv-head { display: flex; align-items: center; gap: 12px; }
+.pv-icon { width: 44px; height: 44px; object-fit: contain; flex: none; }
+.pv-icon.thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+.pv-icon:not([src]) { visibility: hidden; }
+.pv-title { min-width: 0; }
+.pv-name { font: 600 15px/1.3 var(--font-display); overflow-wrap: anywhere; }
+.pv-meta, .pv-path { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.pv-inside { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); max-height: 9.5em; overflow: hidden; }
+.pv-inside mark { background: var(--mark); color: inherit; border-radius: 3px; }
+.pv-label { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; }
+.pv-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.pv-btn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 9px; padding: 6px 10px; font: 600 12.5px var(--font); cursor: pointer; }
+.pv-btn:hover { border-color: var(--ink-3); }
+.pv-btn.primary { background: var(--sun); border-color: var(--sun); color: var(--on-sun); }
+.pv-key { opacity: .7; font-weight: 500; margin-left: 6px; }
+/* With the pane open, rows keep name and folder; the pane shows the rest. */
+[data-bar="lens"] .split:has(.pane:not([hidden])) .results :is(.snippet, .why, .side) { display: none; }

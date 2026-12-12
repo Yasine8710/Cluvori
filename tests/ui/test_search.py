@@ -305,6 +305,44 @@ def test_many_rows_grow_the_window_and_none_is_cut(browser, base):
     close_page(page)
 
 
+def test_lens_previews_the_selected_file_and_tab_hides_it(browser, base):
+    rows = [dict(ROWS[0], why="content", snippet="Experience: <b>Rust</b> and Flutter, five years."), ROWS[1]]
+    page = open_page(browser, base, "search.html", {
+        "search": found(rows), "result_act": None,
+        "appearance_get": {"motion": "full", "theme": "sun", "bar": "lens"},
+    })
+    page.wait_for_selector("html[data-bar=lens]", state="attached")
+    page.fill("#q", "rust")
+    page.wait_for_selector("#pane:not([hidden]) .pv-name")
+    assert page.inner_text("#pane .pv-name") == "résumé.pdf"
+    inside = page.inner_text("#pane .pv-inside")
+    assert "inside" in inside.lower() and "<b>Rust</b>" in inside, "snippet shown as text, with the match marked"
+    assert page.locator("#pane .pv-inside mark").first.inner_text() == "Rust"
+    assert page.inner_text("#pane .pv-path") == r"C:\u\Documents"
+    page.keyboard.press("ArrowDown")
+    page.wait_for_selector("#pane .pv-name >> text=resume-old.docx")
+    assert "Online only" in page.inner_text("#pane")
+    page.keyboard.press("Tab")
+    page.wait_for_selector("#pane[hidden]", state="attached")
+    assert "Tab shows the preview" in page.inner_text("#status")
+    assert page.evaluate("document.activeElement.id") == "q", "Tab toggles the pane, focus stays in the box"
+    page.keyboard.press("Tab")
+    page.wait_for_selector("#pane:not([hidden])")
+    page.click("#pane .pv-btn >> text=Copy path")
+    assert calls(page, "result_act") == [{"path": rows[1]["path"], "action": "copy"}]
+    close_page(page)
+
+
+def test_capsule_has_no_pane(browser, base):
+    page = open_page(browser, base, "search.html", {"search": found(ROWS), "appearance_get": {"motion": "full", "theme": "sun", "bar": "capsule"}})
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    assert page.locator("#pane").is_hidden()
+    page.keyboard.press("Tab")
+    assert page.locator("#pane").is_hidden()
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_typing_searches_and_marks_the_match,
@@ -324,4 +362,6 @@ if __name__ == "__main__":
         test_open_pops_the_owl_then_stretches_and_close_folds_back,
         test_tabs_split_documents_and_pictures_only_when_mixed,
         test_mostly_documents_stay_a_list,
+        test_lens_previews_the_selected_file_and_tab_hides_it,
+        test_capsule_has_no_pane,
     ])

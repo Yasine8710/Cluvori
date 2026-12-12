@@ -1,4 +1,4 @@
-// Theme (issue #59) and motion (issue #58) for every window: set on <html>, CSS follows.
+// Theme (issue #59), motion (issue #58) and bar style (issue #60) for every window: set on <html>, CSS follows.
 (() => {
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
@@ -6,6 +6,7 @@
   const set = (a) => {
     if (a.motion) root.dataset.motion = a.motion;
     if (a.theme) root.dataset.theme = a.theme;
+    if (a.bar) root.dataset.bar = a.bar;
   };
   /** A theme change cross-fades the whole window, unless motion is off or it is the first paint. */
   window.applyAppearance = (a, fade = true) => {
