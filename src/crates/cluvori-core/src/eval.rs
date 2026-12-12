@@ -181,7 +181,8 @@ impl Set {
         self.cases
             .iter()
             .map(|c| {
-                let q = ask(c);
+                // As cluvori-ai's `find` does with every model answer.
+                let q = ask(c).map(|q| q.visual_unless_named(&c.q));
                 let t = Instant::now();
                 let top = q
                     .map(|q| self.top(&q, self.qvec(&c.q), TOP))

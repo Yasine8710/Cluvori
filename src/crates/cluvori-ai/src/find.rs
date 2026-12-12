@@ -39,7 +39,7 @@ pub fn find(
         .iter()
         .find(|p| p["functionCall"]["name"] == "find_files")
         .ok_or_else(|| AiError::Unexpected("no find_files call".into()))?;
-    let q = FindQuery::from_args(&call["functionCall"]["args"], now);
+    let q = FindQuery::from_args(&call["functionCall"]["args"], now).visual_unless_named(sentence);
     if q == FindQuery::default() {
         return Err(AiError::Unexpected("empty filters".into()));
     }

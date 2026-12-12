@@ -324,6 +324,24 @@ impl FindQuery {
             .collect()
     }
 
+    /// Photos and videos as one kind when the sentence names neither (issue #66): the model
+    /// often reads "fireworks on new year's eve" as a photo and would hide the video. A filter
+    /// the person asked for ("photos of...", "vidéo de...") stays as it is.
+    pub fn visual_unless_named(mut self, sentence: &str) -> FindQuery {
+        let visual = |k: &Kind| matches!(k, Kind::Picture | Kind::Video);
+        if self.kinds.is_empty() || !self.kinds.iter().all(visual) {
+            return self;
+        }
+        let f = fold(sentence);
+        let named = f
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| VISUAL_WORDS.iter().any(|v| w.starts_with(v)));
+        if !named {
+            self.kinds = vec![Kind::Picture, Kind::Video];
+        }
+        self
+    }
+
     /// Words searched in document text (content, name terms, synonyms), one string.
     pub fn text_words(&self) -> String {
         let w: Vec<&str> = self
@@ -568,6 +586,27 @@ pub fn looks_like_description(text: &str) -> bool {
             && w.len() >= 3)
 }
 
+/// Word starts that name a picture or a video kind (English, French, Arabic), folded.
+const VISUAL_WORDS: &[&str] = &[
+    "photo",
+    "picture",
+    "pic",
+    "image",
+    "img",
+    "screenshot",
+    "selfie",
+    "video",
+    "clip",
+    "film",
+    "movie",
+    "recording",
+    "capture",
+    "صور",
+    "فيديو",
+    "مقطع",
+    "تسجيل",
+];
+
 /// The one function the AI may call (architecture 4).
 pub fn declaration() -> Value {
     let list = |d: &str| json!({"type": "ARRAY", "items": {"type": "STRING"}, "description": d});
@@ -614,6 +653,52 @@ mod tests {
     use super::*;
 
     const NOW: i64 = 1_796_860_800 + 43_200; // 2026-12-10 noon UTC
+
+    #[test]
+    fn photos_and_videos_are_one_kind_unless_named() {
+        let q = |kinds: Vec<Kind>| FindQuery {
+            kinds,
+            ..Default::default()
+        };
+        let both = vec![Kind::Picture, Kind::Video];
+        assert_eq!(
+            q(vec![Kind::Picture])
+                .visual_unless_named("fireworks on new year's eve")
+                .kinds,
+            both
+        );
+        assert_eq!(
+            q(vec![Kind::Video])
+                .visual_unless_named("kids at the beach")
+                .kinds,
+            both
+        );
+        for named in [
+            "photos from the wedding",
+            "my screenshots",
+            "vidéo de l'enfant",
+            "صورة الكسكسي",
+            "the IMG of the cat",
+        ] {
+            assert_eq!(
+                q(vec![Kind::Picture]).visual_unless_named(named).kinds,
+                vec![Kind::Picture],
+                "{named}"
+            );
+        }
+        // Other kinds, or a mix, are left alone.
+        assert_eq!(
+            q(vec![Kind::Pdf]).visual_unless_named("fireworks").kinds,
+            vec![Kind::Pdf]
+        );
+        assert_eq!(
+            q(vec![Kind::Picture, Kind::Pdf])
+                .visual_unless_named("fireworks")
+                .kinds,
+            vec![Kind::Picture, Kind::Pdf]
+        );
+        assert!(q(vec![]).visual_unless_named("fireworks").kinds.is_empty());
+    }
 
     #[test]
     fn civil_dates_round_trip() {

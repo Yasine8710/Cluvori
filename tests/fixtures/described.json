@@ -84,7 +84,7 @@
     {"group": "video", "q": "the wedding video with the band", "want": "VID_20260621.mp4", "args": {"look_terms": ["wedding", "band"], "kinds": ["video"]}},
     {"group": "video", "q": "my screen recording of the presentation", "want": "Recording 2026-11-03.mp4", "args": {"look_terms": ["screen recording", "presentation"], "kinds": ["video"]}},
     {"group": "video", "q": "video of the dog playing in the snow", "want": "VID_20260105.mp4", "args": {"look_terms": ["dog", "playing", "snow"], "kinds": ["video"]}},
-    {"group": "video", "q": "fireworks on new year's eve", "want": "clip_final.mov", "args": {"look_terms": ["fireworks"], "kinds": ["video"]}},
+    {"group": "video", "q": "fireworks on new year's eve", "want": "clip_final.mov", "args": {"look_terms": ["fireworks", "New Year's Eve", "night sky"], "kinds": ["picture"]}},
     {"group": "video", "q": "vidéo de l'enfant à vélo", "want": "VID_20240812.mp4", "args": {"look_terms": ["child", "bike"], "kinds": ["video"], "synonyms": ["vélo", "enfant"]}},
     {"group": "video", "q": "video of the kids swimming in the sea", "want": "VID_20260715.mp4", "args": {"look_terms": ["kids", "swimming", "sea"], "kinds": ["video"]}},
     {"group": "filter", "q": "the pdf I downloaded in march", "want": "invoice.pdf", "args": {"extensions": ["pdf"], "folder_hints": ["Downloads"], "modified_after": "2026-03-01", "modified_before": "2026-03-31"}},
