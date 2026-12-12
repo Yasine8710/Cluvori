@@ -225,7 +225,22 @@ function renderGeneral(g) {
   $("data-counts").textContent = `${n(g.files)} files found by name · ${n(g.documents)} documents read · ${n(g.described)} photos and videos described.`;
   $("about-version").textContent = g.version;
   renderMotion(g.motion || "full");
+  document.querySelectorAll("input[name=theme]").forEach((r) => (r.checked = r.value === (g.theme || "sun")));
 }
+
+// ---------- appearance: theme ----------
+
+document.querySelectorAll("input[name=theme]").forEach((r) =>
+  r.addEventListener("change", async () => {
+    window.applyAppearance({ theme: r.value });
+    try {
+      renderGeneral(await invoke("settings_set", { set: { theme: r.value } }));
+      saved();
+    } catch (e) {
+      $("motion-hint").textContent = String(e);
+    }
+  }),
+);
 
 // ---------- appearance: motion ----------
 

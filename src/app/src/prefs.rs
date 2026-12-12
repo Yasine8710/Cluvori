@@ -20,19 +20,24 @@ pub struct General {
     pub documents: i64,
     pub described: i64,
     pub motion: String,
+    pub theme: String,
 }
 
 /// What every window needs to look right (issue #58): sent on change as the `appearance` event.
 #[derive(Serialize, Clone)]
 pub struct Appearance {
     pub motion: String,
+    pub theme: String,
 }
 
 #[tauri::command]
 pub fn appearance_get(app: AppHandle) -> Appearance {
     let state = app.state::<AppState>();
-    let motion = lock(&state.settings).motion.clone();
-    Appearance { motion }
+    let s = lock(&state.settings).clone();
+    Appearance {
+        motion: s.motion,
+        theme: s.theme,
+    }
 }
 
 #[tauri::command]
@@ -60,6 +65,7 @@ pub fn settings_get(app: AppHandle) -> General {
         documents,
         described,
         motion: s.motion,
+        theme: s.theme,
     }
 }
 
@@ -69,6 +75,7 @@ pub struct Switches {
     pub start_with_windows: Option<bool>,
     pub content_search: Option<bool>,
     pub motion: Option<String>,
+    pub theme: Option<String>,
 }
 
 /// On/off settings. Start with Windows writes the per-user Run entry.
@@ -93,9 +100,15 @@ pub fn settings_set(app: AppHandle, set: Switches) -> Result<General, String> {
             }
             s.motion = v.clone();
         }
+        if let Some(v) = &set.theme {
+            if !cluvori_core::settings::THEMES.contains(&v.as_str()) {
+                return Err("Unknown theme.".into());
+            }
+            s.theme = v.clone();
+        }
         let _ = s.save(&settings_path());
     }
-    if set.motion.is_some() {
+    if set.motion.is_some() || set.theme.is_some() {
         let _ = app.emit("appearance", appearance_get(app.clone()));
     }
     if set.content_search == Some(true) {

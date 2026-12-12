@@ -151,6 +151,38 @@ input.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2p
 .seg label { position: relative; width: 66px; height: 30px; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-3); cursor: pointer; transition: color .25s; }
 .seg label:has(:checked) { color: var(--ink); }
 
+/* ---------- themes: each card wears its own theme (data-theme), so its colours are real ---------- */
+.themes { border: 0; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.theme-card {
+  position: relative;
+  display: flex; flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--cream);
+  color: var(--ink);
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  transition: transform .25s cubic-bezier(.3, 1.4, .5, 1), box-shadow .25s;
+}
+.theme-card:hover { transform: translateY(-3px); }
+.theme-card input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme-card:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tc-scene { display: block; padding: 14px 14px 12px; }
+.tc-bar { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--paper); border: 1px solid var(--line); }
+.tc-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--sun); }
+.tc-line { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.tc-row { display: block; margin: 10px 0 0 4px; height: 6px; width: 72%; border-radius: 3px; background: var(--sun-soft); }
+.tc-row.short { margin-top: 6px; width: 48%; background: var(--line); }
+.tc-name { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 8px 14px; background: var(--paper); border-top: 1px solid var(--line); font-size: 12.5px; }
+.tc-name span { color: var(--ink-3); font-size: 11.5px; text-align: right; }
+.tc-tick { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--sun); color: var(--on-sun); stroke-width: 3; transform: scale(0); transition: transform .34s cubic-bezier(.3, 1.7, .5, 1); }
+.theme-card:has(:checked) { box-shadow: 0 0 0 2px var(--sun), 0 10px 24px rgb(0 0 0 / 0.12); }
+.theme-card:has(:checked) .tc-tick { transform: none; }
+.theme-card:has(:checked) .tc-scene { animation: th-pop .42s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes th-pop { 40% { transform: scale(1.04); } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; }
+
 /* ---------- controls ---------- */
 input[type="text"], input[type="password"], textarea, select {
   background: var(--cream);
@@ -171,7 +203,7 @@ button {
 }
 button:hover { border-color: var(--ink-3); }
 button:active { transform: scale(.97); }
-button.primary { background: var(--sun); border-color: var(--sun); color: #16130d; }
+button.primary { background: var(--sun); border-color: var(--sun); color: var(--on-sun); }
 button.primary:hover { filter: brightness(0.96); }
 button.danger { color: var(--danger); }
 button.dashed { border-style: dashed; border-color: var(--ink-3); background: transparent; }

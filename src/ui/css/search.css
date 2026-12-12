@@ -106,7 +106,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 .icon:not([src]) { visibility: hidden; }
 .text { min-width: 0; }
 .name { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.name mark { background: color-mix(in srgb, var(--sun) 55%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.name mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
 .meta, .side { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side { font-variant-numeric: tabular-nums; }
 .why { color: var(--ink-2); font-size: 12px; margin-top: 2px; }
@@ -120,7 +120,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.snippet mark { background: color-mix(in srgb, var(--sun) 45%, transparent); color: inherit; border-radius: 3px; }
+.snippet mark { background: var(--mark); color: inherit; border-radius: 3px; }
 .chip {
   display: inline-flex;
   align-items: center;
