@@ -18,6 +18,15 @@ pub fn readable(ext: &str) -> bool {
     TEXT_EXTS.contains(&ext)
 }
 
+/// How many bytes of a file to read. Plain text is cut to MAX_TEXT anyway, so a 300 MB log
+/// is not read whole; zipped and PDF files need every byte.
+pub fn read_limit(ext: &str) -> u64 {
+    match ext {
+        "txt" | "md" | "csv" | "json" | "log" | "xml" | "html" | "htm" => 8 * 1024 * 1024,
+        _ => u64::MAX,
+    }
+}
+
 /// The text of a file of this extension, or None (unknown type, broken, encrypted, no text).
 pub fn extract(ext: &str, bytes: &[u8]) -> Option<String> {
     let text = std::panic::catch_unwind(|| match ext {
@@ -389,5 +398,8 @@ mod tests {
     fn text_is_capped() {
         let big = "word ".repeat(MAX_TEXT / 4);
         assert!(extract("txt", big.as_bytes()).unwrap().len() <= MAX_TEXT);
+        // Reading only the head of a plain file still fills the text cap.
+        assert!(read_limit("log") as usize > MAX_TEXT);
+        assert_eq!(read_limit("pdf"), u64::MAX);
     }
 }
