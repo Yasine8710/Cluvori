@@ -382,13 +382,19 @@ impl FindQuery {
                 &date_label(self.after, self.before, now),
             ));
         }
+        // The model often puts one word in name, content and look terms: one chip for it.
+        let mut seen = Vec::new();
         for t in self
             .name_terms
             .iter()
             .chain(&self.content_terms)
             .chain(&self.look_terms)
         {
-            c.push(Chip::new("terms", t, &format!("“{t}”")));
+            let f = fold(t);
+            if !seen.contains(&f) {
+                seen.push(f);
+                c.push(Chip::new("terms", t, &format!("“{t}”")));
+            }
         }
         for h in &self.folder_hints {
             c.push(Chip::new("folder_hints", h, &format!("in {h}")));
@@ -412,7 +418,8 @@ impl FindQuery {
 
     /// The query without one chip.
     pub fn without(mut self, field: &str, value: &str) -> FindQuery {
-        let drop = |v: &mut Vec<String>| v.retain(|x| x != value);
+        let value = fold(value);
+        let drop = |v: &mut Vec<String>| v.retain(|x| fold(x) != value);
         match field {
             "kinds" => self.kinds.retain(|k| k.name() != value),
             "extensions" => drop(&mut self.extensions),
@@ -802,6 +809,22 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(y.chips(NOW)[0].label, "2025");
+    }
+
+    #[test]
+    fn a_term_in_several_lists_is_one_chip() {
+        let q = FindQuery {
+            name_terms: vec!["CV".into(), "résumé".into()],
+            content_terms: vec!["cv".into(), "Résumé".into()],
+            look_terms: vec!["CV".into()],
+            ..Default::default()
+        };
+        let labels: Vec<String> = q.chips(NOW).into_iter().map(|c| c.label).collect();
+        assert_eq!(labels, vec!["“CV”", "“résumé”"]);
+        let q = q.without("terms", "CV");
+        assert_eq!(q.name_terms, vec!["résumé"]);
+        assert_eq!(q.content_terms, vec!["Résumé"]);
+        assert!(q.look_terms.is_empty());
     }
 
     #[test]
