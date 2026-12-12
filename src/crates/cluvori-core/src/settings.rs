@@ -16,6 +16,8 @@ pub const OFF: &str = "off";
 pub const MOTIONS: &[&str] = &["full", "calm", "off"];
 /// Colour themes (issue #59); the first is the default and follows Windows light or dark.
 pub const THEMES: &[&str] = &["sun", "night", "paper", "moss", "tide", "ember"];
+/// Search bar styles (issue #60): the owl capsule (default) or the lens with a preview pane.
+pub const BARS: &[&str] = &["capsule", "lens"];
 
 /// Folder and file names never walked (spec 6). Compared case-insensitively to one path part.
 pub const DEFAULT_EXCLUSIONS: &[&str] = &[
@@ -57,6 +59,8 @@ pub struct Settings {
     pub motion: String,
     /// One of `THEMES`.
     pub theme: String,
+    /// One of `BARS`.
+    pub bar: String,
 }
 
 impl Default for Settings {
@@ -78,6 +82,7 @@ impl Default for Settings {
             listary_warned: false,
             motion: MOTIONS[0].into(),
             theme: THEMES[0].into(),
+            bar: BARS[0].into(),
         }
     }
 }
