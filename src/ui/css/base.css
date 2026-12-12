@@ -4,7 +4,7 @@
   --sun-soft: #fff1bf;
   --ink: #16130d;
   --ink-2: #4a4434;
-  --ink-3: #847b66;
+  --ink-3: #6b6352;
   --cream: #fffaf0;
   --paper: #ffffff;
   --line: #ece4d0;
@@ -22,7 +22,7 @@
   :root, [data-theme="sun"] {
     --ink: #fbf6e9;
     --ink-2: #d8d0bb;
-    --ink-3: #9d947d;
+    --ink-3: #a39a83;
     --cream: #1b1812;
     --paper: #24201a;
     --line: #3a3428;

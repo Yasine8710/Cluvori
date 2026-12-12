@@ -257,6 +257,52 @@ def test_find_a_setting_jumps_and_marks(browser, base):
     close_page(page)
 
 
+THEMES = ["sun", "night", "paper", "moss", "tide", "ember"]
+# Text and the backgrounds it sits on (hints on cards, meta on a selected row, a primary button).
+PAIRS = [("--ink", "--paper"), ("--ink-2", "--cream"), ("--ink-3", "--cream"), ("--ink-3", "--paper"),
+         ("--ink-3", "--sun-soft"), ("--ink-2", "--sun-soft"), ("--on-sun", "--sun")]
+
+
+def contrast(a, b):
+    def lum(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted([lum(a), lum(b)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_every_theme_keeps_text_readable(browser, base):
+    for scheme in ["light", "dark"]:
+        page = open_page(browser, base, "settings.html#appearance", with_general(), scheme=scheme)
+        for t in THEMES:
+            page.evaluate(f"document.documentElement.dataset.theme = '{t}'")
+            css = page.evaluate("(names) => names.map((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim())",
+                                sorted({n for p in PAIRS for n in p}))
+            v = dict(zip(sorted({n for p in PAIRS for n in p}), css))
+            for fg, bg in PAIRS:
+                r = contrast(v[fg], v[bg])
+                assert r >= 4.5, f"{t} ({scheme}): {fg} {v[fg]} on {bg} {v[bg]} is {r:.2f}:1"
+        close_page(page)
+
+
+def test_theme_saves_applies_and_cards_wear_their_own(browser, base):
+    moss = dict(GENERAL, theme="moss")
+    page = open_page(browser, base, "settings.html#appearance", with_general(settings_set=moss, appearance_get={"motion": "full", "theme": "sun"}))
+    page.wait_for_selector("input[name=theme][value=sun]:checked")
+    assert page.evaluate("document.documentElement.dataset.theme") == "sun"
+    page.check("input[name=theme][value=moss]")
+    page.wait_for_selector("#saved.show")
+    assert calls(page, "settings_set") == [{"set": {"theme": "moss"}}]
+    assert page.evaluate("document.documentElement.dataset.theme") == "moss"
+    sun = "(s) => getComputedStyle(document.querySelector(s)).getPropertyValue('--sun').trim()"
+    assert page.evaluate(sun, "html") == "#2f7d4f"
+    assert page.evaluate(sun, ".theme-card[data-theme=sun] .tc-dot") == "#fcc000", "the Sun card keeps Sun colours"
+    page.evaluate("__emit('appearance', {motion: 'full', theme: 'ember'})")
+    page.wait_for_function("document.documentElement.dataset.theme === 'ember'")
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
         test_nav_shows_one_section,
@@ -276,4 +322,6 @@ if __name__ == "__main__":
         test_motion_saves_and_applies_everywhere,
         test_rail_highlight_follows_the_section,
         test_find_a_setting_jumps_and_marks,
+        test_every_theme_keeps_text_readable,
+        test_theme_saves_applies_and_cards_wear_their_own,
     ])
