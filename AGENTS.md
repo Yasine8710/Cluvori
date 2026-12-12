@@ -9,4 +9,4 @@
 - Teko is a reference only: read it, do not copy files from it.
 - Edit Rust/JS with the Edit tool or Python, never PowerShell Set-Content.
 - Commits: one line, past tense, `<Action>: <What> (<Metrics>). <Details>.`
-- Repo is PRIVATE until the owner says otherwise. MIT.
+- Repo is public. MIT.

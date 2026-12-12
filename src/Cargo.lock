@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "cluvori"
-version = "0.1.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cluvori-ai",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "cluvori-ai"
-version = "0.1.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "cluvori-core",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "cluvori-core"
-version = "0.1.1"
+version = "0.1.0"
 dependencies = [
  "lopdf",
  "miniz_oxide 0.8.9",
@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "cluvori-win"
-version = "0.1.1"
+version = "0.1.0"
 dependencies = [
  "cluvori-core",
  "image",
