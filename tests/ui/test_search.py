@@ -2,6 +2,7 @@
 
 Run: python tests/ui/test_search.py
 """
+import json
 import pathlib
 import sys
 
@@ -343,8 +344,59 @@ def test_capsule_has_no_pane(browser, base):
     close_page(page)
 
 
+def test_new_rows_grow_the_card_instead_of_flashing_it_full(browser, base):
+    """#75: the card jumped to full height while the rows were still fading in: an empty white
+    block for a frame. It now starts at its old height and grows with the rows."""
+    rows = [dict(ROWS[0], path=rf"C:\u\Documents\resume{i}.pdf", name=f"resume{i}.pdf") for i in range(8)]
+    page = open_page(browser, base, "search.html", {"search": found([]), "icons": {}})
+    page.emulate_media(reduced_motion="no-preference")  # the grow is skipped for reduced motion
+    page.evaluate(f"__responses.search = {json.dumps(found(rows))}")
+    before = page.evaluate("""() => {
+      const bar = document.getElementById('bar');
+      window.__firstH = null;
+      new MutationObserver(() => { if (window.__firstH === null && document.querySelector('.row'))
+        window.__firstH = bar.getBoundingClientRect().height; })
+        .observe(document.getElementById('results'), { childList: true });
+      return bar.getBoundingClientRect().height;
+    }""")
+    page.fill("#q", "resume")
+    page.wait_for_selector(".row")
+    first = page.evaluate("window.__firstH")
+    assert first <= before + 2, f"card starts at its old height ({before}), not full ({first})"
+    page.wait_for_timeout(500)
+    after = page.evaluate("document.getElementById('bar').getBoundingClientRect().height")
+    assert after > before + 150, f"card grew to fit the rows ({before} -> {after})"
+    assert page.evaluate("document.getElementById('bar').style.height") == "", "height handed back to the layout"
+    close_page(page)
+
+
+def test_typing_on_keeps_rows_already_shown_instead_of_blanking_them(browser, base):
+    """#75: each keystroke replayed the slide-in on every row, so the card went blank and refilled
+    as the person typed. Rows already on screen now stay; only new ones slide in."""
+    page = open_page(browser, base, "search.html", {"search": found(ROWS[:1]), "icons": {}})
+    page.emulate_media(reduced_motion="no-preference")
+    page.fill("#q", "res")
+    page.wait_for_selector(".row")
+    page.wait_for_timeout(400)
+    page.evaluate(f"__responses.search = {json.dumps(found(ROWS))}")
+    page.evaluate("""() => {
+      window.__seen = null;
+      new MutationObserver(() => { if (window.__seen === null && document.querySelectorAll('.row').length === 2)
+        window.__seen = [...document.querySelectorAll('.row')].map((r) => getComputedStyle(r).opacity); })
+        .observe(document.getElementById('results'), { childList: true });
+    }""")
+    page.keyboard.type("u")
+    page.wait_for_selector(".row >> nth=1")
+    seen = page.evaluate("window.__seen")
+    assert seen[0] == "1", f"the row already shown stays visible ({seen})"
+    assert seen[1] == "0", f"the new row slides in ({seen})"
+    close_page(page)
+
+
 if __name__ == "__main__":
     run([
+        test_typing_on_keeps_rows_already_shown_instead_of_blanking_them,
+        test_new_rows_grow_the_card_instead_of_flashing_it_full,
         test_typing_searches_and_marks_the_match,
         test_keys_open_reveal_copy_and_move,
         test_ctrl_c_with_text_selected_copies_text_not_path,

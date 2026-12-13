@@ -25,6 +25,8 @@ let describeTimer = 0;
 let asking = false;
 /** Wait after the last keystroke before asking the AI (spec 4.2 step 3). */
 const IDLE_MS = 600;
+/** Matches the card's height transition in search.css. */
+const GROW_MS = 260;
 let content = null;
 const icons = {};
 const thumbs = {};
@@ -121,7 +123,13 @@ function gridMode() {
 }
 
 /** `enter` plays the rows' slide-in: only for new results, not for a moved selection. */
+let shown = new Set();
 function render(enter = false) {
+  const from = enter ? bar.getBoundingClientRect().height : 0;
+  // Only files not on screen yet slide in: replaying it on every row blanked the card at each
+  // keystroke (#75).
+  const before = shown;
+  shown = new Set(rows.map((r) => r.path));
   list.replaceChildren();
   list.classList.toggle("grid", gridMode());
   list.classList.toggle("enter", enter);
@@ -134,6 +142,7 @@ function render(enter = false) {
     li.draggable = true;
     li.dataset.i = i;
     li.style.setProperty("--i", String(Math.min(i, 12)));
+    if (enter && !before.has(r.path)) li.classList.add("new");
 
     const img = document.createElement("img");
     img.className = r.visual && thumbs[r.path] ? "icon thumb" : "icon";
@@ -180,7 +189,30 @@ function render(enter = false) {
   document.getElementById(`r${sel}`)?.scrollIntoView({ block: "nearest" });
   renderPane();
   renderStatus();
+  if (enter) grow(from);
   fit();
+}
+
+/** New rows: the card grows (or shrinks) from its old height instead of jumping to the new one
+ * while the rows still fade in, which flashed an empty white card (#75). The window keeps the
+ * larger of the two heights until the card is done, so nothing is cut. */
+let growing = 0;
+let growTimer = 0;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+function grow(from) {
+  bar.style.height = "";
+  const to = bar.getBoundingClientRect().height;
+  if (still.matches || Math.abs(to - from) < 2) return;
+  growing = Math.max(from, to);
+  bar.style.height = `${from}px`;
+  bar.getBoundingClientRect(); // lay out the old height so the transition starts from it
+  bar.style.height = `${to}px`;
+  clearTimeout(growTimer);
+  growTimer = setTimeout(() => {
+    bar.style.height = "";
+    growing = 0;
+    fit();
+  }, GROW_MS);
 }
 
 /** Lens only: the selected file larger, what is inside it, where it is, and its actions. */
@@ -278,7 +310,7 @@ async function loadIcons() {
 
 let lastH = 0;
 function fit() {
-  const h = Math.ceil(bar.getBoundingClientRect().height) + 20;
+  const h = Math.ceil(growing || bar.getBoundingClientRect().height) + 20;
   if (h !== lastH) {
     lastH = h;
     invoke("search_resize", { height: h });
