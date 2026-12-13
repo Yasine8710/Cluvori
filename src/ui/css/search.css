@@ -14,7 +14,7 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
   max-height: 500px;
   overflow: hidden;
   visibility: hidden;
-  transition: width .34s cubic-bezier(.75, 0, .2, 1), border-radius .34s, background-color .25s, box-shadow .25s, border-color .25s;
+  transition: width .34s cubic-bezier(.75, 0, .2, 1), height .26s cubic-bezier(.2, .8, .2, 1), border-radius .34s, background-color .25s, box-shadow .25s, border-color .25s;
 }
 .bar.pop { visibility: visible; animation: pill-in .32s cubic-bezier(.3, 1.6, .5, 1) both; box-shadow: 0 10px 26px rgb(22 19 13 / 0.25); }
 .bar.open {
@@ -73,8 +73,8 @@ html, body { background: transparent; height: 100%; overflow: hidden; }
 @keyframes chip-in { from { opacity: 0; transform: scale(.6); } }
 .results { list-style: none; margin: 0; padding: 0 8px; overflow-y: auto; min-height: 0; flex: 0 1 auto; }
 .status { flex: none; }
-/* Rows slide in only when new results arrive, not when the selection moves (--i is the row's place). */
-.results.enter .row { animation: row-in .26s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 28ms); }
+/* Only rows new to the list slide in: not when the selection moves, nor rows already shown (--i is the row's place). */
+.results.enter .row.new { animation: row-in .26s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 28ms); }
 @keyframes row-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) {
   .bar, .bar * { animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
